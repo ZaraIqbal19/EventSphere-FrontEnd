@@ -1018,12 +1018,22 @@ function NotificationsPage({notifications,setNotifications}) {
 }
 
 function Discover({notify}) {
-  const [expos,setExpos]=useState([]);const [loading,setLoading]=useState(true);
+  const [expos,setExpos]=useState([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
   const navigate=useNavigate();
-  useEffect(()=>expoApi.list().then(r=>setExpos(r.data)).finally(()=>setLoading(false)),[]);
+  useEffect(()=>{
+    let active=true;
+    expoApi.listUpcoming()
+      .then(response=>{
+        if(!Array.isArray(response.data))throw new Error('Upcoming events could not be loaded.');
+        if(active)setExpos(response.data);
+      })
+      .catch(loadError=>{if(active)setError(loadError?.message||'Upcoming events could not be loaded.');})
+      .finally(()=>{if(active)setLoading(false);});
+    return()=>{active=false;};
+  },[]);
   return <>
     <PageHeading eyebrow="Explore" title="Discover events" />
-    {loading?<LoadingRows/>:<div className="event-grid dashboard-events">{expos.map((expo,i)=><article className="event-card" key={expo.id}><div className="event-cover" style={{background:['#bfe6ef','#ded8fa','#f3dbc4'][i%3]}}><span className="event-label">{expo.theme}</span><div className="event-art"><span/><span/><span/></div></div><div className="event-body"><small>{expo.date}</small><h3>{expo.title}</h3><p><FiMapPin/> {expo.location}</p><button className="btn btn-dark w-100" disabled={expo.status?.toLowerCase()!=='published'} onClick={()=>navigate(`/events/${encodeURIComponent(expo.id)}/book`)}>{expo.status?.toLowerCase()==='published'?'Register for event':'Not open for registration'}</button></div></article>)}</div>}
+    {loading?<LoadingRows/>:error?<p role="alert">{error}</p>:<div className="event-grid dashboard-events">{expos.map((expo,i)=><article className="event-card" key={expo.id}><div className="event-cover" style={{background:['#bfe6ef','#ded8fa','#f3dbc4'][i%3]}}><span className="event-label">{expo.theme}</span><div className="event-art"><span/><span/><span/></div></div><div className="event-body"><small>{expo.date}</small><h3>{expo.title}</h3><p><FiMapPin/> {expo.location}</p><button className="btn btn-dark w-100" disabled={expo.status?.toLowerCase()!=='published'} onClick={()=>navigate(`/events/${encodeURIComponent(expo.id)}/book`)}>{expo.status?.toLowerCase()==='published'?'Register for event':'Not open for registration'}</button></div></article>)}</div>}
   </>;
 }
 
