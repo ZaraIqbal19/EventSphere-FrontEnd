@@ -167,11 +167,12 @@ test('organizer allocates one booth to an expo with a PKR price', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'View booth A01' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Allocate to Expo' }));
   const dialog = await screen.findByRole('dialog', { name: 'Allocate booth A01' });
-  fireEvent.change(within(dialog).getByLabelText('Expo'), { target: { value: 'e2' } });
+  expect(within(dialog).queryByRole('option', { name: 'Global Business Summit' })).not.toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText('Expo'), { target: { value: 'e1' } });
   fireEvent.change(within(dialog).getByLabelText('Price for booth A01 (PKR)'), { target: { value: '25000' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Allocate booth' }));
 
-  await waitFor(() => expect(boothApi.allocate).toHaveBeenCalledWith('e2', 'booth-a01', 25000));
+  await waitFor(() => expect(boothApi.allocate).toHaveBeenCalledWith('e1', 'booth-a01', 25000));
   expect(notify).toHaveBeenCalledWith(expect.stringContaining('PKR'));
 });
 

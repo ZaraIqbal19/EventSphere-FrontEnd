@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   FiActivity, FiBell, FiCalendar, FiChevronDown, FiGrid, FiHelpCircle, FiHome, FiInbox,
   FiLogOut, FiMap, FiMapPin, FiMenu, FiMessageCircle, FiSearch, FiUsers, FiBarChart2,
-  FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiBookmark, FiBriefcase, FiSend, FiUpload, FiLayers
+  FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiBookmark, FiBriefcase, FiSend, FiUpload, FiLayers,
+  FiCheckCircle
 } from 'react-icons/fi';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useAuth } from '../context/AuthContext';
@@ -25,10 +26,11 @@ import BecomeExhibitorDialog from '../components/account/BecomeExhibitorDialog';
 import ChangeEmailDialog from '../components/account/ChangeEmailDialog';
 import { getTicketTypes } from '../utils/eventTickets';
 import BoothManagement from '../components/booths/BoothManagement';
+import AllocatedBooths from '../components/booths/AllocatedBooths';
 import FloorManagement from '../components/booths/FloorManagement';
 import ExhibitorPaymentHistory from '../components/booths/ExhibitorPaymentHistory';
 
-const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
+const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Allocated Booths', 'allocated-booths', FiCheckCircle], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
 const roleConfig = {
   organizer: { title: 'Organizer', nav: organizerNav },
   exhibitor: {
@@ -232,6 +234,7 @@ export default function DashboardPage() {
           {module === 'attendees' && isOrganizer(user.role) && <Attendees notify={notify} />}
           {module === 'floors' && isOrganizer(user.role) && <FloorManagement notify={notify} />}
           {module === 'booths' && <BoothManagement role={user.role} notify={notify} />}
+          {module === 'allocated-booths' && isOrganizer(user.role) && <AllocatedBooths notify={notify} />}
           {module === 'payments' && user.role === 'exhibitor' && <ExhibitorPaymentHistory />}
           {module === 'exhibitors' && <Exhibitors notify={notify} />}
           {module === 'schedule' && <Schedule role={user.role} notify={notify} />}
