@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   FiActivity, FiBell, FiCalendar, FiChevronDown, FiGrid, FiHelpCircle, FiHome, FiInbox,
   FiLogOut, FiMap, FiMapPin, FiMenu, FiMessageCircle, FiSearch, FiUsers, FiBarChart2,
-  FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiBookmark, FiBriefcase, FiSend, FiUpload
+  FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiBookmark, FiBriefcase, FiSend, FiUpload, FiLayers
 } from 'react-icons/fi';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useAuth } from '../context/AuthContext';
@@ -24,9 +24,10 @@ import BecomeExhibitorDialog from '../components/account/BecomeExhibitorDialog';
 import ChangeEmailDialog from '../components/account/ChangeEmailDialog';
 import { getTicketTypes } from '../utils/eventTickets';
 import BoothManagement from '../components/booths/BoothManagement';
+import FloorManagement from '../components/booths/FloorManagement';
 import ExhibitorPaymentHistory from '../components/booths/ExhibitorPaymentHistory';
 
-const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Attendees', 'attendees', FiUsers], ['Booths', 'booths', FiMap], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
+const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
 const roleConfig = {
   organizer: { title: 'Organizer', nav: organizerNav },
   exhibitor: {
@@ -41,6 +42,12 @@ const roleConfig = {
 
 const isOrganizer = role => role === 'organizer';
 const isPublishedStatus = status => String(status || '').toLowerCase() === 'published';
+const exhibitorStatusLabels = {
+  none: 'Not submitted',
+  pending: 'Pending organizer approval',
+  approved: 'Approved',
+  rejected: 'Rejected — you can submit a new application'
+};
 export const getDashboardModule = pathname => {
   const segments = pathname.replace(/\/+$/, '').split('/').filter(Boolean);
   if (segments[0] === 'organizer' && segments[1] === 'dashboard') return 'overview';
@@ -98,7 +105,7 @@ export const validateExpoForm = (form, today, existingExpo = null) => {
 };
 
 export default function DashboardPage() {
-  const { user, logout, updateUser } = useAuth();
+  const { user, logout, updateUser, getExhibitorStatus } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -109,6 +116,10 @@ export default function DashboardPage() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [workspaceMessage, setWorkspaceMessage] = useState('');
   const [workspaceError, setWorkspaceError] = useState('');
+  const [exhibitorStatus, setExhibitorStatus] = useState(null);
+  const [exhibitorStatusLoading, setExhibitorStatusLoading] = useState(false);
+  const [exhibitorStatusError, setExhibitorStatusError] = useState('');
+  const [exhibitorStatusAttempt, setExhibitorStatusAttempt] = useState(0);
 
   useEffect(() => {
     notificationApi.list().then(response => setNotifications(current => {
@@ -116,6 +127,24 @@ export default function DashboardPage() {
       return [...current, ...response.data.filter(item => !currentIds.has(item.id))];
     })).catch(() => setNotifications([]));
   }, []);
+
+  useEffect(() => {
+    if (user.role !== 'attendee') return undefined;
+    let active = true;
+    setExhibitorStatusLoading(true);
+    setExhibitorStatusError('');
+    getExhibitorStatus()
+      .then(status => {
+        if (active) setExhibitorStatus(status);
+      })
+      .catch(error => {
+        if (active) setExhibitorStatusError(error.message || 'Unable to load exhibitor application status.');
+      })
+      .finally(() => {
+        if (active) setExhibitorStatusLoading(false);
+      });
+    return () => { active = false; };
+  }, [getExhibitorStatus, user.role, exhibitorStatusAttempt]);
 
   useEffect(() => {
     if (!isOrganizer(user.role)) return undefined;
@@ -147,6 +176,12 @@ export default function DashboardPage() {
     setTimeout(() => setToast(''), 3000);
   };
 
+  const retryExhibitorStatus = () => {
+    setExhibitorStatusError('');
+    setExhibitorStatusLoading(true);
+    setExhibitorStatusAttempt(attempt => attempt + 1);
+  };
+
   return (
     <div className={`dashboard-shell role-${user.role}`}>
       {sidebarOpen && <button className="sidebar-backdrop" aria-label="Close menu" onClick={() => setSidebarOpen(false)} />}
@@ -170,12 +205,31 @@ export default function DashboardPage() {
             <button className="logout-button" onClick={() => { logout(); navigate('/', { replace: true }); }}><FiLogOut /><span>Log out</span></button>
           </div>
         </header>
+        {user.role === 'attendee' && (
+          <section
+            className={`attendee-exhibitor-status${exhibitorStatusError ? ' has-error' : ''}`}
+            aria-label="Exhibitor application status"
+          >
+            <div>
+              <strong>Exhibitor application status</strong>
+              <span role={exhibitorStatusError ? 'alert' : 'status'}>
+                {exhibitorStatusLoading
+                  ? 'Checking status…'
+                  : exhibitorStatusError || exhibitorStatusLabels[exhibitorStatus]}
+              </span>
+            </div>
+            {exhibitorStatusError && (
+              <button type="button" className="btn btn-outline-dark" onClick={retryExhibitorStatus}>Retry</button>
+            )}
+          </section>
+        )}
         {workspaceError && <p className="events-status events-error" role="alert">{workspaceError}</p>}
         {workspaceMessage && <p className="events-status" role="status">{workspaceMessage}</p>}
         <main className="dashboard-content">
           {module === 'overview' && <Overview role={user.role} user={user} />}
           {module === 'expos' && <Expos role={user.role} notify={notify} />}
           {module === 'attendees' && isOrganizer(user.role) && <Attendees notify={notify} />}
+          {module === 'floors' && isOrganizer(user.role) && <FloorManagement notify={notify} />}
           {module === 'booths' && <BoothManagement role={user.role} notify={notify} />}
           {module === 'payments' && user.role === 'exhibitor' && <ExhibitorPaymentHistory />}
           {module === 'exhibitors' && <Exhibitors notify={notify} />}
@@ -190,7 +244,12 @@ export default function DashboardPage() {
           {module === 'bookmarks' && <Bookmarks notify={notify} />}
         </main>
       </div>
-      {upgradeOpen && <BecomeExhibitorDialog onClose={() => setUpgradeOpen(false)} />}
+      {upgradeOpen && (
+        <BecomeExhibitorDialog
+          onClose={() => setUpgradeOpen(false)}
+          onStatusChange={setExhibitorStatus}
+        />
+      )}
       <Toast message={toast} onClose={() => setToast('')} />
     </div>
   );

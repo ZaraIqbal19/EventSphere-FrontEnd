@@ -4,6 +4,7 @@ import { BoothFloorProvider } from '../../context/BoothFloorContext';
 import { useAuth } from '../../context/AuthContext';
 import { boothApi } from '../../api/boothApi';
 import { exhibitorApi } from '../../api/exhibitorApi';
+import { floorApi } from '../../api/floorApi';
 import BoothManagement from './BoothManagement';
 
 jest.mock('../../context/AuthContext', () => ({ useAuth: jest.fn() }));
@@ -39,6 +40,16 @@ jest.mock('../../api/exhibitorApi', () => ({
   }
 }));
 
+jest.mock('../../api/floorApi', () => ({
+  floorApi: {
+    list: jest.fn(),
+    get: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    remove: jest.fn()
+  }
+}));
+
 function renderBoothManagement(role, notify = jest.fn(), exhibitorStatus = 'Approved') {
   useAuth.mockReturnValue({
     user: { id: 'u2', name: 'Demo Contact', company: 'Nova Exhibitions' }
@@ -61,6 +72,9 @@ function renderBoothManagement(role, notify = jest.fn(), exhibitorStatus = 'Appr
 test('organizer can add a floor and add a booth to it', async () => {
   const notify = renderBoothManagement('organizer');
   boothApi.createInFloor.mockResolvedValue({ data: { id: 'booth-created' } });
+  floorApi.create.mockResolvedValue({
+    data: { id: 'floor-created', name: 'Third Floor', number: 3, description: '', expoId: 'e2', maxBooths: 30 }
+  });
 
   fireEvent.click(screen.getByRole('button', { name: 'Add Floor' }));
   const floorDialog = screen.getByRole('dialog', { name: 'Add a floor' });
@@ -69,7 +83,7 @@ test('organizer can add a floor and add a booth to it', async () => {
   fireEvent.change(within(floorDialog).getByLabelText('Select event / expo'), { target: { value: 'e2' } });
   fireEvent.click(within(floorDialog).getByRole('button', { name: 'Add Floor' }));
 
-  expect(screen.getByRole('tab', { name: /Third Floor/ })).toBeInTheDocument();
+  expect(await screen.findByRole('tab', { name: /Third Floor/ })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: /Third Floor/ }));
   fireEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Add Booth' }));
   const boothDialog = screen.getByRole('dialog', { name: 'Add a booth' });

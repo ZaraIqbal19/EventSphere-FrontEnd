@@ -64,7 +64,7 @@ test('uses organizer detail, create, publish, update, and delete endpoints', asy
   const fetchMock = jest.spyOn(global, 'fetch').mockImplementation((url, options) => {
     if (url.includes('/publish-expo/')) return Promise.resolve(response({ Message: 'Published' }));
     if (url.includes('/delete-expo/')) return Promise.resolve(response({ Action: 'deleted' }));
-    if (url.includes('/update-expos/')) return Promise.resolve(response({ Message: 'Expo updated' }));
+    if (url.includes('/update-expo/')) return Promise.resolve(response({ Message: 'Expo updated' }));
     return Promise.resolve(response({ Expo: expo, BoothsAssigned: 2 }));
   });
 
@@ -86,16 +86,16 @@ test('uses organizer detail, create, publish, update, and delete endpoints', asy
     ['https://event-sphere-backend-mauve.vercel.app/organizer/expos/expo-1', 'GET'],
     ['https://event-sphere-backend-mauve.vercel.app/organizer/create-expos', 'POST'],
     ['https://event-sphere-backend-mauve.vercel.app/organizer/publish-expo/expo-1/', 'PUT'],
-    ['https://event-sphere-backend-mauve.vercel.app/organizer/update-expos/expo-1', 'PUT'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/update-expo/expo-1', 'PUT'],
     ['https://event-sphere-backend-mauve.vercel.app/organizer/delete-expo/expo-1', 'DELETE'],
-    ['https://event-sphere-backend-mauve.vercel.app/organizer/update-expos/expo-1', 'PUT']
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/update-expo/expo-1', 'PUT']
   ]);
   expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toMatchObject({
     title: 'Updated Expo',
     status: 'draft'
   });
   expect(update.data).toEqual({ Message: 'Expo updated' });
-  expect(fetchMock.mock.calls[5][0]).toBe('https://event-sphere-backend-mauve.vercel.app/organizer/update-expos/expo-1');
+  expect(fetchMock.mock.calls[5][0]).toBe('https://event-sphere-backend-mauve.vercel.app/organizer/update-expo/expo-1');
   expect(JSON.parse(fetchMock.mock.calls[5][1].body)).toMatchObject({
     title: 'Completed Expo',
     status: 'completed'

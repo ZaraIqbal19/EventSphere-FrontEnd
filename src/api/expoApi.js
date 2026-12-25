@@ -82,7 +82,7 @@ const createManaged = async form => {
 };
 
 const putExpo = async (id, body) => {
-  const { data } = await authRequest('PUT', `${BASE}/update-expos/${id}`, body);
+  const { data } = await authRequest('PUT', `${BASE}/update-expo/${id}`, body);
   const expo = getExpoFromResponse(data);
   return { data: expo?.startDate || expo?.endDate ? toExpo(expo) : expo };
 };

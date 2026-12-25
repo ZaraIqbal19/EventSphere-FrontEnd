@@ -71,6 +71,15 @@ const applyExhibitor = async ({ company, companyName }) => {
   };
 };
 
+const getExhibitorStatus = async () => {
+  const { data } = await authRequest('GET', '/auth/exhibitor-status');
+  const applicationStatus = typeof data?.Status === 'string' ? data.Status.toLowerCase() : '';
+  if (!['none', 'pending', 'approved', 'rejected'].includes(applicationStatus)) {
+    throw new Error(data?.Message || 'The exhibitor status response was invalid.');
+  }
+  return { data: { applicationStatus } };
+};
+
 export const authApi = {
   register: registerUser,
   verifyOtp: payload => post('/auth/verify-otp', payload),
@@ -85,5 +94,6 @@ export const authApi = {
   changeEmail: requestEmailChange,
   verifyEmailChange: payload => authPost('/auth/verify-email-change', payload),
   resendEmailChangeOtp: payload => authPost('/auth/resend-email-change-otp', payload),
-  applyExhibitor
+  applyExhibitor,
+  getExhibitorStatus
 };

@@ -11,13 +11,15 @@ const saveExtras = (id, extras) => {
 };
 
 const toFloor = floor => ({
+  ...floor,
   number: 0,
   expoId: '',
-  ...readExtras()[floor._id],
-  id: floor._id,
-  name: floor.floorName,
-  description: floor.description,
-  maxBooths: floor.maxBooths
+  ...readExtras()[floor._id || floor.id],
+  id: floor._id || floor.id,
+  name: floor.floorName || floor.name,
+  description: floor.description || '',
+  maxBooths: floor.maxBooths ?? 30,
+  boothCount: floor.boothCount ?? 0
 });
 
 const get = async id => {
@@ -39,7 +41,7 @@ export const floorApi = {
   get,
   create: async ({ name, description, number, expoId }) => {
     const { data } = await authRequest('POST', `${BASE}/create-floor`, { floorName: name, description });
-    saveExtras(data.Floor._id, { number, expoId });
+    saveExtras(data.Floor._id || data.Floor.id, { number, expoId });
     return { data: toFloor(data.Floor) };
   },
   update,

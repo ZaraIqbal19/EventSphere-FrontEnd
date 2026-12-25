@@ -542,7 +542,7 @@ export default function BoothManagement({ role, notify }) {
         <ConfirmDialog
           open
           title="Delete floor?"
-          message={`Delete ${floorToDelete.name} and all of its booths? This cannot be undone.`}
+          message={`Delete ${floorToDelete.name}? Floors with booths cannot be deleted; delete their booths first.`}
           onCancel={() => setFloorToDelete(null)}
           onConfirm={removeFloor}
         />

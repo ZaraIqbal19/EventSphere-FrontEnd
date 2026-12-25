@@ -5,6 +5,7 @@ import { exhibitorApi } from '../api/exhibitorApi';
 import { expoApi } from '../api/expoApi';
 import { notificationApi } from '../api/notificationApi';
 import { useAuth } from '../context/AuthContext';
+import { BoothFloorProvider } from '../context/BoothFloorContext';
 import { getDashboardModule, getOrganizerSummaryMetrics, validateExpoForm } from './DashboardPage';
 import DashboardPage from './DashboardPage';
 
@@ -40,6 +41,7 @@ beforeEach(() => {
     logout: jest.fn(),
     updateUser: jest.fn(),
     applyExhibitor: jest.fn(),
+    getExhibitorStatus: jest.fn().mockResolvedValue('none'),
     isAuthenticated: true
   });
   notificationApi.list.mockResolvedValue({ data: [] });
@@ -57,6 +59,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.restoreAllMocks();
   jest.clearAllMocks();
 });
 
@@ -108,6 +111,48 @@ test('loads dashboard on organizer entry and summary metrics on the overview', a
   const totalEventsCard = await screen.findByText('Total events');
   expect(within(totalEventsCard.closest('article')).getByText('2')).toBeInTheDocument();
   expect(await screen.findByRole('status')).toHaveTextContent('Organizer dashboard loaded.');
+});
+
+test('opens floor management from the organizer sidebar', async () => {
+  render(
+    <BoothFloorProvider>
+      <MemoryRouter
+        initialEntries={['/organizer']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <DashboardPage />
+      </MemoryRouter>
+    </BoothFloorProvider>
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: /Floors/ }));
+
+  expect(await screen.findByRole('heading', { name: 'Floor management' })).toBeInTheDocument();
+  expect(await screen.findByText('Ground Floor')).toBeInTheDocument();
+});
+
+test('shows exhibitor status on the attendee dashboard without opening the application dialog', async () => {
+  const getExhibitorStatus = jest.fn().mockResolvedValue('pending');
+  useAuth.mockReturnValue({
+    user: { role: 'attendee', name: 'Alex Carter', email: 'alex@example.com' },
+    logout: jest.fn(),
+    updateUser: jest.fn(),
+    getExhibitorStatus,
+    isAuthenticated: true
+  });
+
+  render(
+    <MemoryRouter
+      initialEntries={['/attendee/notifications']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  expect(await screen.findByText('Pending organizer approval')).toBeInTheDocument();
+  expect(getExhibitorStatus).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 test('create expo form disables past dates, requires end date after start, and uses PKR statuses', async () => {
@@ -253,7 +298,6 @@ test('opens edit form from the expo list when the backend detail route is missin
   expect(expoApi.getManaged).toHaveBeenCalledWith('expo-1');
 });
 
-<<<<<<< HEAD
 test('loads and saves the exhibitor company profile through the company-details API', async () => {
   const updateUser = jest.fn();
   const getCompanyDetails = jest.spyOn(exhibitorApi, 'getCompanyDetails').mockResolvedValue({
@@ -278,7 +322,31 @@ test('loads and saves the exhibitor company profile through the company-details 
   render(
     <MemoryRouter
       initialEntries={['/exhibitor/profile']}
-=======
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  expect(await screen.findByDisplayValue('Northstar Events')).toBeInTheDocument();
+  expect(getCompanyDetails).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByLabelText('Products and services'), { target: { value: 'Lighting systems' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Save changes' }).closest('form'));
+
+  await waitFor(() => {
+    expect(updateCompanyDetails).toHaveBeenCalledWith({
+      company: 'Northstar Events',
+      name: 'Alex Carter',
+      description: 'Event production',
+      products: 'Lighting systems'
+    });
+  });
+  expect(updateUser).toHaveBeenCalledWith(expect.objectContaining({
+    company: 'Northstar Events',
+    products: 'Lighting systems'
+  }));
+});
+
 test('edit form disables past dates and preserves the Completed status option', async () => {
   const today = new Date();
   const todayValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -301,32 +369,12 @@ test('edit form disables past dates and preserves the Completed status option', 
   render(
     <MemoryRouter
       initialEntries={['/organizer/expos']}
->>>>>>> b4710e88f6a40ee2e83ad7288dd24c56b096805f
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <DashboardPage />
     </MemoryRouter>
   );
 
-<<<<<<< HEAD
-  expect(await screen.findByDisplayValue('Northstar Events')).toBeInTheDocument();
-  expect(getCompanyDetails).toHaveBeenCalledTimes(1);
-  fireEvent.change(screen.getByLabelText('Products and services'), { target: { value: 'Lighting systems' } });
-  fireEvent.submit(screen.getByRole('button', { name: 'Save changes' }).closest('form'));
-
-  await waitFor(() => {
-    expect(updateCompanyDetails).toHaveBeenCalledWith({
-      company: 'Northstar Events',
-      name: 'Alex Carter',
-      description: 'Event production',
-      products: 'Lighting systems'
-    });
-  });
-  expect(updateUser).toHaveBeenCalledWith(expect.objectContaining({
-    company: 'Northstar Events',
-    products: 'Lighting systems'
-  }));
-=======
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Completed Expo' }));
 
   expect(await screen.findByLabelText('Start date')).toHaveAttribute('min', todayValue);
@@ -438,5 +486,4 @@ test('Save expo sends edited details through the organizer update API', async ()
   });
   expect(expoApi.publishManaged).not.toHaveBeenCalled();
   expect(await screen.findByText('Expo updated successfully')).toBeInTheDocument();
->>>>>>> b4710e88f6a40ee2e83ad7288dd24c56b096805f
 });
