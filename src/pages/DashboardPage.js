@@ -1,0 +1,896 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  FiActivity, FiBell, FiCalendar, FiChevronDown, FiGrid, FiHelpCircle, FiHome, FiInbox,
+  FiLogOut, FiMap, FiMapPin, FiMenu, FiMessageCircle, FiSearch, FiUsers, FiBarChart2,
+  FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiBookmark, FiBriefcase, FiSend, FiShield, FiUpload
+} from 'react-icons/fi';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { expoApi } from '../api/expoApi';
+import { boothApi } from '../api/boothApi';
+import { exhibitorApi } from '../api/exhibitorApi';
+import { attendeeApi } from '../api/attendeeApi';
+import { scheduleApi } from '../api/scheduleApi';
+import { notificationApi } from '../api/notificationApi';
+import { feedbackApi } from '../api/feedbackApi';
+import { analyticsApi } from '../api/analyticsApi';
+import { bookingApi } from '../api/bookingApi';
+import Toast from '../components/common/Toast';
+import ConfirmDialog from '../components/common/ConfirmDialog';
+import ThemeToggle from '../components/common/ThemeToggle';
+import { getTicketTypes } from '../utils/eventTickets';
+import BoothManagement from '../components/booths/BoothManagement';
+import ExhibitorPaymentHistory from '../components/booths/ExhibitorPaymentHistory';
+
+const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Attendees', 'attendees', FiUsers], ['Booths', 'booths', FiMap], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
+const roleConfig = {
+  organizer: { title: 'Organizer', nav: organizerNav },
+  exhibitor: {
+    title: 'Exhibitor',
+    nav: [['Overview', 'overview', FiHome], ['My Expos', 'expos', FiCalendar], ['Booths', 'booths', FiMap], ['Payment History', 'payments', FiBriefcase], ['Company Profile', 'profile', FiBriefcase], ['Event updates', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]],
+  },
+  attendee: {
+    title: 'Attendee',
+    nav: [['Overview', 'overview', FiHome], ['Discover', 'discover', FiGrid], ['Exhibitors', 'directory', FiUsers], ['Schedule', 'schedule', FiCalendar], ['Bookmarks', 'bookmarks', FiBookmark], ['Notifications', 'notifications', FiBell], ['Feedback', 'feedback', FiHelpCircle]],
+  }
+};
+
+const isOrganizer = role => role === 'organizer';
+
+export default function DashboardPage() {
+  const { user, logout, updateUser, applyExhibitor, isAuthenticated } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [module, setModule] = useState(location.pathname.split('/')[2] || 'overview');
+  const [toast, setToast] = useState('');
+  const [notifications, setNotifications] = useState([]);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [company, setCompany] = useState('');
+  const [upgradeLoading, setUpgradeLoading] = useState(false);
+  const upgradeInFlight = useRef(false);
+
+  useEffect(() => {
+    notificationApi.list().then(response => setNotifications(current => {
+      const currentIds = new Set(current.map(item => item.id));
+      return [...current, ...response.data.filter(item => !currentIds.has(item.id))];
+    })).catch(() => setNotifications([]));
+  }, []);
+
+  useEffect(() => {
+    const pathModule = location.pathname.split('/')[2];
+    if (pathModule) setModule(pathModule);
+  }, [location.pathname]);
+
+  const selectModule = key => {
+    setModule(key);
+    navigate(`/${user.role}/${key}`);
+    setSidebarOpen(false);
+  };
+  const unread = notifications.filter(item => item.unread).length;
+  const config = roleConfig[user.role];
+
+  const notify = message => {
+    setToast(message);
+    setTimeout(() => setToast(''), 3000);
+  };
+
+  const openUpgradeForm = () => {
+    if (!isAuthenticated || !user) {
+      navigate('/login', { state: { from: location }, replace: true });
+      return;
+    }
+    if (user.role !== 'attendee') {
+      notify('Only signed-in attendee accounts can become exhibitors.');
+      return;
+    }
+    setUpgradeOpen(true);
+  };
+
+  const becomeExhibitor = async event => {
+    event.preventDefault();
+    if (upgradeInFlight.current) return;
+    if (!isAuthenticated || !user) {
+      setUpgradeOpen(false);
+      navigate('/login', { state: { from: location }, replace: true });
+      return;
+    }
+    if (user.role !== 'attendee') {
+      setUpgradeOpen(false);
+      notify('Only signed-in attendee accounts can become exhibitors.');
+      return;
+    }
+
+    const companyName = company.trim();
+    if (!companyName) return;
+
+    upgradeInFlight.current = true;
+    setUpgradeLoading(true);
+    try {
+      await applyExhibitor({ company: companyName });
+      setUpgradeOpen(false);
+      setCompany('');
+      notify('Your exhibitor profile is ready');
+      navigate('/exhibitor', { replace: true });
+    } catch (error) {
+      notify(error.message || 'We could not create your exhibitor profile. Please try again.');
+    } finally {
+      upgradeInFlight.current = false;
+      setUpgradeLoading(false);
+    }
+  };
+
+  return (
+    <div className={`dashboard-shell role-${user.role}`}>
+      {sidebarOpen && <button className="sidebar-backdrop" aria-label="Close menu" onClick={() => setSidebarOpen(false)} />}
+      <aside className={`dashboard-sidebar ${sidebarOpen ? 'open' : ''}`}>
+        <button className="brand brand-button" onClick={() => selectModule('overview')}><span className="brand-mark"><FiGrid /></span><span>EventSphere</span></button>
+        <div className="role-label">{config.title} workspace</div>
+        <nav>
+          {config.nav.map(([label, key, Icon]) => <button key={key} className={module === key ? 'active' : ''} onClick={() => selectModule(key)}><Icon /><span>{label}</span>{key === 'notifications' && unread > 0 && <b className="nav-badge">{unread}</b>}</button>)}
+        </nav>
+        <button className="sidebar-profile" aria-label={`Open ${user.name || 'account'}'s profile`} onClick={() => selectModule('profile')}><span className="profile-avatar">{(user.name?.slice(0, 2) || 'ES').toUpperCase()}</span><span><b>{user.name}</b><small>{user.email}</small></span><FiChevronDown /></button>
+      </aside>
+
+      <div className="dashboard-main">
+        <header className="dashboard-header">
+          <button className="mobile-toggle" aria-label="Open menu" onClick={() => setSidebarOpen(true)}><FiMenu /></button>
+          <div className="header-actions">
+            <ThemeToggle />
+            {user.role === 'attendee' && <button className="header-exhibitor-cta" onClick={openUpgradeForm}><FiBriefcase /><span>Become an exhibitor</span></button>}
+            <button className="icon-button" aria-label="Notifications" onClick={() => setNotificationsOpen(!notificationsOpen)}><FiBell />{unread > 0 && <span />}</button>
+            {notificationsOpen && <NotificationPopover notifications={notifications} close={() => setNotificationsOpen(false)} markRead={async id => { await notificationApi.patch(id, { unread: false }); setNotifications(items => items.map(item => item.id === id ? { ...item, unread: false } : item)); }} />}
+            <button className="logout-button" onClick={() => { logout(); navigate('/', { replace: true }); }}><FiLogOut /><span>Log out</span></button>
+          </div>
+        </header>
+        <main className="dashboard-content">
+          {module === 'overview' && <Overview role={user.role} user={user} />}
+          {module === 'expos' && <Expos role={user.role} notify={notify} />}
+          {module === 'attendees' && isOrganizer(user.role) && <Attendees notify={notify} />}
+          {module === 'booths' && <BoothManagement role={user.role} notify={notify} />}
+          {module === 'payments' && user.role === 'exhibitor' && <ExhibitorPaymentHistory />}
+          {module === 'exhibitors' && <Exhibitors notify={notify} />}
+          {module === 'schedule' && <Schedule role={user.role} notify={notify} />}
+          {module === 'analytics' && <Analytics />}
+          {module === 'communications' && <Communication role={user.role} notify={notify} notifications={notifications} setNotifications={setNotifications} />}
+          {module === 'profile' && <Profile user={user} updateUser={updateUser} notify={notify} />}
+          {module === 'feedback' && <Feedback notify={notify} />}
+          {module === 'notifications' && <NotificationsPage notifications={notifications} setNotifications={setNotifications} />}
+          {module === 'discover' && <Discover notify={notify} />}
+          {module === 'directory' && <ExhibitorDirectory notify={notify} />}
+          {module === 'bookmarks' && <Bookmarks notify={notify} />}
+        </main>
+      </div>
+      {upgradeOpen && <div className="dialog-backdrop" onMouseDown={() => !upgradeLoading && setUpgradeOpen(false)}>
+        <form className="form-dialog compact become-exhibitor-form" role="dialog" aria-modal="true" aria-labelledby="upgrade-title" onMouseDown={event => event.stopPropagation()} onSubmit={becomeExhibitor}>
+          <div className="dialog-title"><div><span className="upgrade-eyebrow">ATTENDEE ACCOUNT</span><h3 id="upgrade-title">Become an exhibitor</h3></div><button type="button" aria-label="Close dialog" disabled={upgradeLoading} onClick={() => setUpgradeOpen(false)}>×</button></div>
+          <p className="upgrade-copy">Set up your company profile to apply for booth space and present your products at upcoming events.</p>
+          <div className="upgrade-account-card"><span className="upgrade-account-icon"><FiShield /></span><div><small>Signed in as</small><b>{user.name}</b><span>{user.email}</span></div></div>
+          <label className="upgrade-company-label" htmlFor="exhibitor-company">Company name<input id="exhibitor-company" autoFocus required value={company} onChange={event => setCompany(event.target.value)} placeholder="Enter your company name" /></label>
+          <label className="upgrade-consent"><input type="checkbox" required /> <span>I confirm that I’m authorized to represent this company.</span></label>
+          <div className="dialog-actions"><button type="button" className="btn btn-light" disabled={upgradeLoading} onClick={() => setUpgradeOpen(false)}>Cancel</button><button className="btn sign-in-button" disabled={upgradeLoading || !company.trim()}>{upgradeLoading ? 'Creating profile…' : 'Continue as exhibitor'}</button></div>
+        </form>
+      </div>}
+      <Toast message={toast} onClose={() => setToast('')} />
+    </div>
+  );
+}
+
+function PageHeading({ eyebrow, title, action }) {
+  return <div className="page-heading"><div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h1>{title}</h1></div>{action}</div>;
+}
+
+function LoadingRows() {
+  return <div className="loading-grid">{[1,2,3,4].map(i => <div className="skeleton" key={i} />)}</div>;
+}
+
+function NotificationPopover({ notifications, close, markRead }) {
+  return <div className="notification-popover"><div className="popover-head"><b>Notifications</b><button onClick={close}>×</button></div>{notifications.slice(0,5).map(item => <button className={item.unread ? 'unread' : ''} key={item.id} onClick={() => markRead(item.id)}><span className="notification-icon"><FiBell /></span><span><b>{item.title}</b><small>{item.message}</small><em>{item.time}</em></span></button>)}</div>;
+}
+
+function Overview({ role, user }) {
+  const { theme } = useTheme();
+  const [expos, setExpos] = useState([]);
+  const [exhibitors, setExhibitors] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    Promise.all([expoApi.list(), boothApi.list(), exhibitorApi.list(), analyticsApi.getDashboard()])
+      .then(([e,b,x,a]) => { setExpos(e.data); setExhibitors(x.data); setAnalytics(a.data); })
+      .finally(() => setLoading(false));
+  }, []);
+  if (loading) return <LoadingRows />;
+  const cards = isOrganizer(role)
+    ? [['Total events', expos.length, 'Across your portfolio', FiCalendar], ['Registrations', expos.reduce((total, expo) => total + Number(expo.attendees || 0), 0).toLocaleString(), 'Across all events', FiGrid], ['Exhibitors', exhibitors.length, 'Partner organizations', FiUsers], ['Pending applications', exhibitors.filter(x => x.status === 'Pending').length, 'Needs review', FiInbox]]
+    : role === 'exhibitor'
+      ? [['Registered Expos', 3, '1 upcoming', FiCalendar], ['Application Status', 'Approved', 'All details complete', FiCheck], ['Assigned Booths', 1, 'A02 · Tech Expo', FiMap], ['New Messages', 4, 'Latest 12 min ago', FiMessageCircle]]
+      : [['Registered Events', 4, '1 upcoming', FiCalendar], ['Upcoming Sessions', 8, 'Next at 9:30', FiActivity], ['Bookmarked Sessions', 3, 'Saved this week', FiBookmark], ['Notifications', 2, 'Unread updates', FiBell]];
+  const firstName = user.name?.trim().split(/\s+/)[0] || 'there';
+  const chartColors = theme === 'dark'
+    ? { registration: '#bda7ff', attendance: '#64d8c4', grid: '#30394f', axis: '#a7aec1', surface: '#151e32' }
+    : { registration: '#65518f', attendance: '#27847d', grid: '#e5e7ee', axis: '#737d90', surface: '#ffffff' };
+  const heading = role === 'exhibitor'
+    ? `Welcome, ${user.company || user.name || 'Exhibitor'}`
+    : `Welcome back, ${firstName}`;
+  return <>
+    <PageHeading eyebrow={`${isOrganizer(role) ? 'Organizer' : role === 'exhibitor' ? 'Exhibitor' : 'Attendee'} workspace`} title={heading} />
+    <div className="stat-grid">{cards.map(([title,value,note,Icon]) => <article className="stat-card" key={title}><div className="stat-icon"><Icon /></div><div><small>{title}</small><strong>{value}</strong><span>{note}</span></div></article>)}</div>
+    <div className="dashboard-grid">
+      <section className="panel chart-panel"><div className="panel-head"><div><span>Performance</span><h3>Expo engagement</h3></div><select aria-label="Chart period"><option>Last 6 months</option><option>This year</option></select></div>
+        <ResponsiveContainer width="100%" height={260}><AreaChart data={analytics.expoPerformance} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+          <defs>
+            <linearGradient id="registrationFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={chartColors.registration} stopOpacity={0.25} /><stop offset="100%" stopColor={chartColors.registration} stopOpacity={0.01} /></linearGradient>
+            <linearGradient id="attendanceFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={chartColors.attendance} stopOpacity={0.16} /><stop offset="100%" stopColor={chartColors.attendance} stopOpacity={0.01} /></linearGradient>
+          </defs>
+          <CartesianGrid stroke={chartColors.grid} strokeDasharray="3 5" vertical={false} />
+          <XAxis dataKey="name" tick={{ fill: chartColors.axis, fontSize: 12 }} tickLine={false} axisLine={{ stroke: chartColors.grid }} tickMargin={10} />
+          <YAxis tick={{ fill: chartColors.axis, fontSize: 12 }} tickLine={false} axisLine={false} tickMargin={8} width={44} tickFormatter={value => Number(value).toLocaleString()} />
+          <Tooltip content={<EngagementTooltip />} cursor={{ stroke: chartColors.grid, strokeDasharray: '4 4' }} />
+          <Legend verticalAlign="top" align="right" height={34} iconType="circle" wrapperStyle={{ fontSize: 12, color: chartColors.axis }} />
+          <Area type="monotone" dataKey="registration" name="Registrations" stroke={chartColors.registration} strokeWidth={2.5} fill="url(#registrationFill)" dot={{ r: 3, fill: chartColors.surface, stroke: chartColors.registration, strokeWidth: 2 }} activeDot={{ r: 5, fill: chartColors.registration, stroke: chartColors.surface, strokeWidth: 2 }} />
+          <Area type="monotone" dataKey="attendance" name="Attendance" stroke={chartColors.attendance} strokeWidth={2.5} fill="url(#attendanceFill)" dot={{ r: 3, fill: chartColors.surface, stroke: chartColors.attendance, strokeWidth: 2 }} activeDot={{ r: 5, fill: chartColors.attendance, stroke: chartColors.surface, strokeWidth: 2 }} />
+        </AreaChart></ResponsiveContainer>
+      </section>
+      <section className="panel activity-panel"><div className="panel-head"><div><span>Activity</span><h3>Recent updates</h3></div></div><div className="activity-list">{[
+        ['Booth A02 was reserved', 'Nova Exhibitions · 12 min'],
+        ['New exhibitor application', 'GreenTech Co. · 34 min'],
+        ['Schedule was updated', 'AI in Live Experiences · 1 hr'],
+        ['New attendee registration', 'Tech Expo 2026 · 2 hrs']
+      ].map(([title,meta]) => <div key={title}><span><FiActivity /></span><div><b>{title}</b><small>{meta}</small></div></div>)}</div></section>
+    </div>
+  </>;
+}
+
+function EngagementTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+
+  return (
+    <div className="chart-tooltip">
+      <strong className="chart-tooltip-title">{label}</strong>
+      {payload.map(({ name, value, color }) => (
+        <div className="chart-tooltip-row" key={name}>
+          <span><i style={{ backgroundColor: color }} />{name}</span>
+          <b>{Number(value).toLocaleString()}</b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Expos({ role, notify }) {
+  const [items,setItems]=useState([]); const [loading,setLoading]=useState(true);
+  const [query,setQuery]=useState('');
+  const [status,setStatus]=useState('All statuses');
+  const [editing,setEditing]=useState(null); const [remove,setRemove]=useState(null);
+  const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',ticketPrice:25,ticketCapacity:5000,vipTicketPrice:75,vipTicketCapacity:500};
+  const [form,setForm]=useState(empty);
+  const load=useCallback(()=>(
+    isOrganizer(role)
+      ? expoApi.listManaged()
+      : Promise.all([expoApi.list(), boothApi.list(), exhibitorApi.getMyApplication?.()])
+        .then(([expoResponse, boothResponse, applicationResponse]) => {
+          const company = applicationResponse?.data?.company || '';
+          const assignedExpoIds = new Set(
+            boothResponse.data
+              .filter(booth => booth.exhibitor && (!company || booth.exhibitor.toLowerCase() === company.toLowerCase()))
+              .map(booth => booth.expoId)
+              .filter(Boolean)
+          );
+          return {
+            data: expoResponse.data.filter(expo => assignedExpoIds.has(expo.id))
+          };
+        })
+  // notify changes on every render; adding it would reload in a loop
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ).then(r=>setItems(r.data)).catch(error=>notify(error?.message||'Expos could not be loaded.')).finally(()=>setLoading(false)), [role]);
+  useEffect(()=>{load()},[load]);
+  const open=async (item=null)=>{
+    if (!item) {
+      setEditing(false);
+      setForm(empty);
+      return;
+    }
+    try {
+      const response = isOrganizer(role) ? await expoApi.getManaged(item.id) : await expoApi.get(item.id);
+      const selected = response.data?.data || response.data;
+      setEditing(selected);
+      const tickets=getTicketTypes(selected);
+      setForm({
+        ...empty,
+        ...selected,
+        ticketPrice:tickets.find(ticket=>ticket.id==='general-admission')?.price ?? empty.ticketPrice,
+        ticketCapacity:tickets.find(ticket=>ticket.id==='general-admission')?.capacity ?? empty.ticketCapacity,
+        vipTicketPrice:tickets.find(ticket=>ticket.id==='vip')?.price ?? empty.vipTicketPrice,
+        vipTicketCapacity:tickets.find(ticket=>ticket.id==='vip')?.capacity ?? empty.vipTicketCapacity
+      });
+    } catch (error) {
+      notify(error?.message || 'Expo details could not be loaded.');
+    }
+  };
+  const save=async event=>{
+    event.preventDefault();
+    const ticketSettings={
+      ticketPrice:Number(form.ticketPrice),
+      ticketCapacity:Number(form.ticketCapacity),
+      vipTicketPrice:Number(form.vipTicketPrice),
+      vipTicketCapacity:Number(form.vipTicketCapacity),
+      ticketTypes:[
+        {id:'general-admission',name:'General Admission',price:Number(form.ticketPrice),capacity:Number(form.ticketCapacity),available:true},
+        {id:'vip',name:'VIP',price:Number(form.vipTicketPrice),capacity:Number(form.vipTicketCapacity),available:true}
+      ],
+      currency:'USD'
+    };
+    try {
+      if(editing) {
+        const expoUpdates = {...form,...ticketSettings,attendees:editing.attendees||0,exhibitors:editing.exhibitors||0};
+        if (isOrganizer(role)) await expoApi.updateManaged(editing.id, expoUpdates);
+        else await expoApi.update(editing.id, expoUpdates);
+      }
+      else await expoApi.create({...form,...ticketSettings,attendees:0,exhibitors:0});
+      setEditing(null);await load();notify(editing?'Expo updated successfully':'Expo created successfully');
+    } catch (error) {
+      notify(error?.message || 'Expo could not be saved.');
+    }
+  };
+  const removeItem=async()=>{
+    try {
+      const response = isOrganizer(role)
+        ? await expoApi.archiveManaged(remove.id)
+        : await expoApi.remove(remove.id);
+      const result = response.data?.data || response.data;
+      setRemove(null);
+      await load();
+      notify(result?.archived ? 'Expo archived and cancelled successfully' : 'Expo deleted successfully');
+    } catch (error) {
+      setRemove(null);
+      notify(error?.message || 'Expo could not be cancelled.');
+    }
+  };
+  const filtered=items.filter(item=>(status==='All statuses'||item.status===status)&&`${item.title} ${item.theme} ${item.location}`.toLowerCase().includes(query.toLowerCase()));
+  return <>
+    <PageHeading eyebrow="Event portfolio" title={role==='exhibitor'?'My expos':'Event management'} action={isOrganizer(role)&&<button className="btn btn-dark" onClick={()=>open()}><FiPlus /> Create event</button>} />
+    {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input aria-label="Search events" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search events" /></div><select aria-label="Filter events by status" value={status} onChange={event=>setStatus(event.target.value)}><option>All statuses</option><option>Published</option><option>Planning</option><option>Completed</option></select></div>
+      <div className="table-responsive"><table><thead><tr><th>Event</th><th>Date</th><th>Location</th><th>Status</th><th>Exhibitors</th>{isOrganizer(role)&&<th>Actions</th>}</tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><b>{item.title}</b><small>{item.theme}</small></td><td>{item.date}</td><td>{item.location}</td><td><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></td><td>{item.exhibitors}</td>{isOrganizer(role)&&<td><div className="row-actions">{item.status?.toLowerCase() !== 'published' && <button aria-label={`Publish ${item.title}`} onClick={async()=>{try{await expoApi.publishManaged(item.id);await load();notify('Expo published successfully');}catch(error){notify(error?.message||'Expo could not be published.')}}}><FiCheck/></button>}<button aria-label={`Edit ${item.title}`} onClick={()=>open(item)}><FiEdit2/></button><button aria-label={`Delete ${item.title}`} onClick={()=>setRemove(item)}><FiTrash2/></button></div></td>}</tr>)}</tbody></table>{filtered.length===0&&<div className="empty-table">No events match your filters.</div>}</div></div>}
+    {editing!==null&&<div className="dialog-backdrop" onMouseDown={()=>setEditing(null)}><form className="form-dialog" onMouseDown={e=>e.stopPropagation()} onSubmit={save}><div className="dialog-title"><h3>{editing?'Edit expo':'Create expo'}</h3><button type="button" onClick={()=>setEditing(null)}>×</button></div><div className="form-grid"><label>Event title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label><label>Theme<input required value={form.theme} onChange={e=>setForm({...form,theme:e.target.value})}/></label><label>Start date<input type="date" required value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><label>End date<input type="date" required value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})}/></label><label>Start time<input type="time" value={form.startTime||''} onChange={e=>setForm({...form,startTime:e.target.value})}/></label><label>Location<input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></label><label>Status<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Planning</option><option>Published</option><option>Completed</option></select></label><label>General admission price (USD)<input type="number" min="0" step="0.01" required value={form.ticketPrice} onChange={e=>setForm({...form,ticketPrice:e.target.value})}/></label><label>General admission capacity<input type="number" min="1" step="1" required value={form.ticketCapacity} onChange={e=>setForm({...form,ticketCapacity:e.target.value})}/></label><label>VIP price (USD)<input type="number" min="0" step="0.01" required value={form.vipTicketPrice} onChange={e=>setForm({...form,vipTicketPrice:e.target.value})}/></label><label>VIP capacity<input type="number" min="1" step="1" required value={form.vipTicketCapacity} onChange={e=>setForm({...form,vipTicketCapacity:e.target.value})}/></label><label className="full">Description<textarea required value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label></div><div className="dialog-actions"><button type="button" className="btn btn-light" onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark">Save expo</button></div></form></div>}
+    <ConfirmDialog open={!!remove} title={isOrganizer(role) ? 'Cancel expo' : 'Delete expo'} message={isOrganizer(role) ? `Cancel "${remove?.title}"? Expos with registrations or applications will be archived instead of permanently deleted.` : `Delete "${remove?.title}"? This action cannot be undone.`} onCancel={()=>setRemove(null)} onConfirm={removeItem}/>
+  </>;
+}
+
+function Exhibitors({notify}) {
+  const [items,setItems]=useState([]); const [loading,setLoading]=useState(true); const [query,setQuery]=useState(''); const [selected,setSelected]=useState(null);
+  const load=()=>exhibitorApi.getApplications().then(r=>setItems(r.data)).finally(()=>setLoading(false));
+  useEffect(()=>{load()},[]);
+  const update=async(item,status)=>{
+    if(status==='Approved') await exhibitorApi.approveApplication(item.id);
+    else await exhibitorApi.patch(item.id,{status});
+    await load();
+    notify(`Application ${status.toLowerCase()}`);
+  };
+  const viewDetails=async item=>{
+    try {
+      const response=await exhibitorApi.getRegisteredById(item.id);
+      setSelected(response.data?.data || response.data);
+    } catch(error) {
+      notify(error?.message || 'Exhibitor details could not be loaded.');
+    }
+  };
+  const filtered=items.filter(x=>`${x.company} ${x.category}`.toLowerCase().includes(query.toLowerCase()));
+  return <>
+    <PageHeading eyebrow="Partner directory" title="Exhibitor management" />
+    {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search exhibitors"/></div><select><option>All applications</option><option>Approved</option><option>Pending</option></select></div><div className="exhibitor-cards">{filtered.map(x=><article key={x.id}><div className="company-logo">{x.company.slice(0,2).toUpperCase()}</div><div className="company-copy"><h3>{x.company}</h3><p>{x.category} · {x.contact}</p><small>{x.email}</small></div><span className={`status ${x.status.toLowerCase()}`}>{x.status}</span><div className="row-actions">{x.status==='Pending'&&<><button className="approve" title="Approve" onClick={()=>update(x,'Approved')}><FiCheck/></button><button title="Reject" onClick={()=>update(x,'Rejected')}><FiX/></button></>}<button title="View details" onClick={()=>viewDetails(x)}><FiChevronDown/></button></div></article>)}</div></div>}
+    {selected&&<div className="dialog-backdrop" onMouseDown={()=>setSelected(null)}><section className="form-dialog compact" role="dialog" aria-modal="true" aria-labelledby="exhibitor-details-title" onMouseDown={event=>event.stopPropagation()}><div className="dialog-title"><h3 id="exhibitor-details-title">{selected.company}</h3><button type="button" aria-label="Close exhibitor details" onClick={()=>setSelected(null)}>×</button></div><dl className="registration-facts"><div><dt>Contact</dt><dd>{selected.contact || 'Not recorded'}</dd></div><div><dt>Email</dt><dd>{selected.email || 'Not recorded'}</dd></div><div><dt>Category</dt><dd>{selected.category || 'General'}</dd></div><div><dt>Products</dt><dd>{selected.products || 'Not listed'}</dd></div><div><dt>Status</dt><dd>{selected.status || 'Unknown'}</dd></div><div><dt>Booth</dt><dd>{selected.booth || 'Not assigned'}</dd></div></dl><div className="dialog-actions"><button type="button" className="btn btn-dark" onClick={()=>setSelected(null)}>Close</button></div></section></div>}
+  </>;
+}
+
+function Attendees({notify}) {
+  const [items,setItems]=useState([]);
+  const [bookings,setBookings]=useState([]);
+  const [events,setEvents]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [query,setQuery]=useState('');
+  const [status,setStatus]=useState('All statuses');
+  const [error,setError]=useState('');
+  const load=()=>{
+    setLoading(true);
+    setError('');
+    Promise.all([attendeeApi.list(),bookingApi.getOrganizerBookings(),expoApi.list()])
+      .then(([attendeeResponse,bookingResponse,eventResponse])=>{
+        setItems(attendeeResponse.data);
+        setBookings(bookingResponse.data);
+        setEvents(eventResponse.data);
+      })
+      .catch(loadError=>setError(loadError?.message||'Attendee ticket sales could not be loaded.'))
+      .finally(()=>setLoading(false));
+  };
+  useEffect(()=>{load()},[]);
+  const updateStatus=async(item,nextStatus)=>{
+    if(item.verificationToken){
+      const response=await bookingApi.checkInTicket(item.verificationToken);
+      setBookings(all=>all.map(booking=>booking.id===item.bookingId?{
+        ...booking,
+        tickets:booking.tickets.map(ticket=>ticket.ticketId===item.ticketId
+          ?{...ticket,checkedInAt:response.data.checkedInAt}
+          :ticket)
+      }:booking));
+    }else{
+      await attendeeApi.patch(item.id,{status:nextStatus});
+      setItems(all=>all.map(attendee=>attendee.id===item.id?{...attendee,status:nextStatus}:attendee));
+    }
+    notify(nextStatus==='Checked in'?`${item.name} checked in`:`${item.name}'s registration cancelled`);
+  };
+  const bookingRows=bookings.flatMap(booking=>{
+    if(booking.tickets?.length){
+      return booking.tickets.map((ticket,index)=>({
+        id:`${booking.id}:${ticket.ticketId}`,
+        bookingId:booking.id,
+        name:booking.fullName,
+        email:booking.email,
+        event:booking.eventTitle,
+        ticketType:booking.ticketType,
+        quantity:`${index+1} of ${booking.quantity}`,
+        ticketId:ticket.ticketId,
+        verificationToken:ticket.verificationToken,
+        paymentStatus:booking.paymentStatus,
+        registeredAt:booking.bookedAt?.slice(0,10)||'',
+        status:ticket.checkedInAt?'Checked in':'Registered'
+      }));
+    }
+    return [{
+      id:booking.id,
+      name:booking.fullName,
+      email:booking.email,
+      event:booking.eventTitle,
+      ticketType:booking.ticketType,
+      quantity:booking.quantity,
+      paymentStatus:booking.paymentStatus||'Not recorded',
+      registeredAt:booking.bookedAt?.slice(0,10)||'',
+      status:booking.status==='Pending Payment'?'Pending payment':booking.status==='Confirmed'?'Unverified legacy booking':booking.status||'Unknown'
+    }];
+  });
+  const registrations=[...items,...bookingRows];
+  const filtered=registrations.filter(item=>(status==='All statuses'||item.status===status)&&`${item.name} ${item.email} ${item.event}`.toLowerCase().includes(query.toLowerCase()));
+  const ticketSales=events.filter(event=>event.status?.toLowerCase()==='published').map(event=>{
+    const sold=bookings.filter(booking=>booking.eventId===event.id&&booking.status==='Confirmed'&&booking.paymentStatus!=='Pending'&&booking.tickets?.length)
+      .reduce((total,booking)=>total+Number(booking.quantity||0),0);
+    const capacity=getTicketTypes(event).reduce((total,ticket)=>total+Number(ticket.capacity||0),0);
+    return {event,sold,capacity,available:Math.max(0,capacity-sold)};
+  });
+  return <>
+    <PageHeading eyebrow="Guest operations" title="Attendee management" />
+    <div className="attendee-summary" aria-label="Attendee registration summary">
+      <span><b>{registrations.length}</b> visible registrations</span>
+      <span><b>{registrations.filter(item=>item.status==='Checked in').length}</b> checked in</span>
+      <span><b>{registrations.filter(item=>item.status==='Registered').length}</b> awaiting check-in</span>
+    </div>
+    <section className="organizer-ticket-capacity" aria-label="Event ticket capacity">
+      {ticketSales.map(({event,sold,capacity,available})=><article className="panel" key={event.id}>
+        <div><strong>{event.title}</strong><small>{sold} sold · {available} remaining</small></div>
+        <progress value={Math.min(sold,capacity)} max={capacity||1} aria-label={`${event.title} ticket capacity`} />
+        <span>{capacity} capacity</span>
+      </article>)}
+    </section>
+    {error&&<p className="events-status events-error" role="alert">{error}<button className="btn btn-outline-dark" type="button" onClick={load}>Retry</button></p>}
+    {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input aria-label="Search attendees" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search name, email or event" /></div><select aria-label="Filter attendees by status" value={status} onChange={event=>setStatus(event.target.value)}><option>All statuses</option><option>Registered</option><option>Checked in</option><option>Cancelled</option><option>Pending payment</option></select></div>
+      <div className="table-responsive"><table><thead><tr><th>Attendee</th><th>Event</th><th>Ticket / Qty</th><th>Payment</th><th>Registered</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><b>{item.name}</b><small>{item.email}</small></td><td>{item.event}</td><td>{item.ticketType}<small>{item.quantity ? `${item.quantity} ticket${Number(item.quantity)===1?'':'s'}` : item.ticketId}</small></td><td>{item.paymentStatus||'—'}</td><td>{item.registeredAt}</td><td><span className={`status ${item.status.toLowerCase().replace(/\s+/g,'-')}`}>{item.status}</span></td><td><div className="row-actions">{item.status==='Registered'&&<button aria-label={`Check in ${item.name}`} onClick={()=>updateStatus(item,'Checked in')}><FiCheck/></button>}{!item.verificationToken&&item.status!=='Cancelled'&&<button aria-label={`Cancel ${item.name}`} onClick={()=>updateStatus(item,'Cancelled')}><FiX/></button>}</div></td></tr>)}</tbody></table>{filtered.length===0&&<div className="empty-table">No attendees match your filters.</div>}</div></div>}
+  </>;
+}
+
+function Schedule({role,notify}) {
+  const [items,setItems]=useState([]);
+  const [expos,setExpos]=useState([]);
+  const [selectedExpoId,setSelectedExpoId]=useState('');
+  const [selectedDate,setSelectedDate]=useState('');
+  const [loading,setLoading]=useState(true); const [editing,setEditing]=useState(null); const [remove,setRemove]=useState(null);
+  const empty={title:'',date:'2026-10-18',time:'09:00',endTime:'10:00',location:'Main Stage',speaker:'',type:'Session'};
+  const [form,setForm]=useState(empty);
+  const load=useCallback(()=>Promise.all([scheduleApi.list(),expoApi.list()])
+    .then(([scheduleResponse,expoResponse])=>{
+      const scheduleItems=scheduleResponse.data;
+      const expoItems=expoResponse.data;
+      setItems(scheduleItems);
+      setExpos(expoItems);
+      const initialExpoId=selectedExpoId || scheduleItems[0]?.expoId || expoItems[0]?.id || '';
+      setSelectedExpoId(initialExpoId);
+    })
+    .finally(()=>setLoading(false)), [selectedExpoId]);
+  useEffect(()=>{load()},[load]);
+  const selectedExpo=expos.find(expo=>expo.id===selectedExpoId);
+  const expoItems=items.filter(item=>item.expoId===selectedExpoId);
+  const dates=[...new Set(expoItems.map(item=>item.date).filter(Boolean))];
+  const activeDate=selectedDate && dates.includes(selectedDate)?selectedDate:(dates[0]||'');
+  const visibleItems=expoItems.filter(item=>!activeDate||item.date===activeDate);
+  const toggleBookmark=item=>{
+    if(role!=='attendee'){notify('Only attendee accounts can save session bookmarks.');return;}
+    let bookmarks=[];
+    try { bookmarks=JSON.parse(localStorage.getItem('eventsphere_session_bookmarks')||'[]'); } catch { bookmarks=[]; }
+    const exists=bookmarks.some(bookmark=>bookmark.id===item.id);
+    const next=exists?bookmarks.filter(bookmark=>bookmark.id!==item.id):[...bookmarks,item];
+    localStorage.setItem('eventsphere_session_bookmarks',JSON.stringify(next));
+    notify(exists?'Session bookmark removed':'Session bookmarked');
+  };
+  const open=(item=null)=>{
+    if(!selectedExpoId){notify('Select an expo before adding a session.');return;}
+    setEditing(item||false);
+    setForm(item ? {...item} : {...empty,expoId:selectedExpoId,date:activeDate||selectedExpo?.date||empty.date});
+  };
+  const save=async e=>{
+    e.preventDefault();
+    if(!selectedExpoId){notify('Select an expo before saving a session.');return;}
+    if(editing)await scheduleApi.update(editing.id,{...form,expoId:selectedExpoId});
+    else await scheduleApi.create({...form,expoId:selectedExpoId});
+    setEditing(null);setSelectedDate(form.date);await load();notify(editing?'Session updated':'Session created');
+  };
+  return <>
+    <PageHeading eyebrow="Agenda" title="Event schedule" action={isOrganizer(role)&&<button className="btn btn-dark" onClick={()=>open()}><FiPlus/> Add session</button>} />
+    {loading?<LoadingRows/>:<>
+      <div className="schedule-toolbar panel">
+        <label>Expo<select aria-label="Select expo" value={selectedExpoId} onChange={event=>{setSelectedExpoId(event.target.value);setSelectedDate('');}}><option value="">Select an expo</option>{expos.map(expo=><option key={expo.id} value={expo.id}>{expo.title}</option>)}</select></label>
+      </div>
+      {selectedExpoId?<div className="schedule-layout">
+        <aside className="date-list panel">
+          {dates.map(date=>{
+            const dateValue=new Date(`${date}T12:00:00`);
+            return <button type="button" className={date===activeDate?'active':''} key={date} onClick={()=>setSelectedDate(date)}>
+              <b>{Number.isNaN(dateValue.getTime())?date:String(dateValue.getDate()).padStart(2,'0')}</b>
+              <span>{Number.isNaN(dateValue.getTime())?'':dateValue.toLocaleDateString(undefined,{month:'short'})}<br/>Day</span>
+            </button>;
+          })}
+          {dates.length===0&&<p className="empty-table">No sessions scheduled.</p>}
+        </aside>
+        <div className="timeline panel">{visibleItems.map(item=><article key={item.id}><time>{item.time}<small>{item.endTime}</small></time><span className={`timeline-dot ${item.type.toLowerCase()}`}/><div><span className="session-type">{item.type}</span><h3>{item.title}</h3><p>{item.location} · {item.speaker}</p></div>{role==='attendee'&&<button className="btn btn-outline-dark" onClick={()=>toggleBookmark(item)}><FiBookmark/> Save</button>}{isOrganizer(role)&&<div className="row-actions"><button aria-label={`Edit ${item.title}`} onClick={()=>open(item)}><FiEdit2/></button><button aria-label={`Delete ${item.title}`} onClick={()=>setRemove(item)}><FiTrash2/></button></div>}</article>)}</div>
+      </div>:<div className="empty-state panel">Select an expo to view its schedule.</div>}
+    </>}
+    {editing!==null&&<div className="dialog-backdrop" onMouseDown={()=>setEditing(null)}><form className="form-dialog" onMouseDown={e=>e.stopPropagation()} onSubmit={save}><div className="dialog-title"><h3>{editing?'Edit session':'Create session'}</h3><button type="button" onClick={()=>setEditing(null)}>×</button></div><div className="form-grid"><label className="full">Session title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label><label>Date<input type="date" required value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><label>Type<select value={form.type} onChange={e=>setForm({...form,type:e.target.value})}><option>Session</option><option>Workshop</option><option>Keynote</option><option>Panel</option></select></label><label>Start time<input type="time" required value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label><label>End time<input type="time" required value={form.endTime} onChange={e=>setForm({...form,endTime:e.target.value})}/></label><label>Location<input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></label><label>Speaker<input required value={form.speaker} onChange={e=>setForm({...form,speaker:e.target.value})}/></label></div><div className="dialog-actions"><button type="button" className="btn btn-light" onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark">Save session</button></div></form></div>}
+    <ConfirmDialog open={!!remove} title="Delete session" message={`Delete "${remove?.title}"?`} onCancel={()=>setRemove(null)} onConfirm={async()=>{await scheduleApi.remove(remove.id);setRemove(null);await load();notify('Session deleted')}}/>
+  </>;
+}
+
+function Analytics() {
+  const [data,setData]=useState(null);
+  useEffect(()=>{analyticsApi.getExpoPerformance().then(r=>setData(r.data))},[]);
+  if(!data)return <LoadingRows />;
+  const performance = data.summary || {};
+  return <>
+    <PageHeading eyebrow="Reports" title="Analytics & reporting" />
+    <div className="stat-grid"><article className="stat-card"><div className="stat-icon"><FiUsers/></div><div><small>Total registrations</small><strong>{performance.totalRegistrations?.toLocaleString?.() || '5,080'}</strong><span>{performance.registrationGrowth || '+12.4% this month'}</span></div></article><article className="stat-card"><div className="stat-icon"><FiGrid/></div><div><small>Booth traffic</small><strong>{performance.boothTraffic || '18.6K'}</strong><span>{performance.averageBoothTraffic ? `Average ${performance.averageBoothTraffic}` : 'Average 46 per booth'}</span></div></article><article className="stat-card"><div className="stat-icon"><FiActivity/></div><div><small>Session popularity</small><strong>{performance.sessionPopularity || '84%'}</strong><span>{performance.sessionTargetStatus || 'Above target'}</span></div></article></div>
+    <div className="dashboard-grid"><section className="panel chart-panel"><div className="panel-head"><div><span>Registrations</span><h3>Attendance growth</h3></div></div><ResponsiveContainer width="100%" height={300}><AreaChart data={data.expoPerformance}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name"/><YAxis/><Tooltip/><Legend/><Area type="monotone" dataKey="registration" stroke="#51436d" fill="#e8e5ee"/><Area type="monotone" dataKey="attendance" stroke="#8e829f" fill="transparent"/></AreaChart></ResponsiveContainer></section><section className="panel chart-panel"><div className="panel-head"><div><span>Exhibitors</span><h3>Category distribution</h3></div></div><ResponsiveContainer width="100%" height={300}><BarChart data={data.categories}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name"/><YAxis/><Tooltip/><Bar dataKey="value" fill="#51436d" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer></section></div>
+  </>;
+}
+
+function Communication({role,notify,notifications,setNotifications}) {
+  const [title,setTitle]=useState('');
+  const [message,setMessage]=useState('');
+  const [submitting,setSubmitting]=useState(false);
+  const [error,setError]=useState('');
+  const canPublish=isOrganizer(role);
+  const publish=async event=>{
+    event.preventDefault();
+    const announcementTitle=title.trim();
+    const announcementMessage=message.trim();
+    if(!announcementTitle||!announcementMessage)return;
+    setSubmitting(true);
+    setError('');
+    try {
+      const response=await notificationApi.create({
+        title:announcementTitle,
+        message:announcementMessage,
+        unread:true,
+        type:'Announcement',
+        time:'Just now'
+      });
+      setNotifications(current=>[response.data,...current]);
+      setTitle('');
+      setMessage('');
+      notify('Announcement added to in-app updates');
+    } catch (requestError) {
+      setError(requestError.message||'The announcement could not be published. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  return <>
+    <PageHeading eyebrow="Communication" title={canPublish?'Event updates & announcements':'Event updates'} />
+    {canPublish&&<form className="panel announcement-form" onSubmit={publish}>
+      <div><h2>Share an event update</h2><p>Demo announcements are saved to this browser’s in-app notifications. They do not send email or SMS.</p></div>
+      {error&&<p className="form-error" role="alert">{error}</p>}
+      <label>Announcement title<input required maxLength={100} value={title} onChange={event=>setTitle(event.target.value)} placeholder="e.g. Venue access update"/></label>
+      <label>Message<textarea required maxLength={1000} value={message} onChange={event=>setMessage(event.target.value)} placeholder="Write an update for your event participants..."/></label>
+      <div className="announcement-actions"><small>{message.length}/1000 characters</small><button className="btn btn-dark" disabled={submitting||!title.trim()||!message.trim()}>{submitting?'Publishing…':'Publish announcement'}</button></div>
+    </form>}
+    <section className="panel announcement-list">
+      <div className="panel-head"><div><span>Notifications</span><h3>Recent event updates</h3></div></div>
+      {notifications.length?notifications.map(item=><article key={item.id}><span className="notification-icon"><FiBell/></span><div><b>{item.title}</b><p>{item.message}</p><small>{item.time}</small></div><span className="announcement-type">{item.type}</span></article>):<div className="empty-table">There are no event updates yet.</div>}
+    </section>
+  </>;
+}
+
+function Profile({user,updateUser,notify}) {
+  const { refreshProfile } = useAuth();
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setProfileLoading(true);
+    setProfileError('');
+    refreshProfile()
+      .catch(error => {
+        if (active) setProfileError(error?.message || 'Your profile could not be refreshed.');
+      })
+      .finally(() => {
+        if (active) setProfileLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshProfile]);
+
+  return <>
+    {profileLoading && <p role="status">Refreshing your profile…</p>}
+    {profileError && <p role="alert">{profileError} Showing saved account details.</p>}
+    {user.role === 'exhibitor'
+      ? <ExhibitorProfile user={user} updateUser={updateUser} notify={notify} />
+      : <AccountProfile user={user} notify={notify} />}
+  </>;
+}
+
+function ExhibitorProfile({user,updateUser,notify}) {
+  const { updateProfile } = useAuth();
+  const [form,setForm]=useState({company:user.company||'Nova Exhibitions',contact:user.name,email:user.email,description:'Enterprise AI and immersive event technology.',products:'AI platforms, Smart kiosks'});
+  const [logo,setLogo]=useState(user.logo||'');
+  const [logoError,setLogoError]=useState('');
+  const [readingLogo,setReadingLogo]=useState(false);
+  const [savingProfile,setSavingProfile]=useState(false);
+  const [profileError,setProfileError]=useState('');
+  const logoInput=useRef(null);
+  useEffect(() => {
+    setForm({
+      company: user.company || 'Nova Exhibitions',
+      contact: user.name,
+      email: user.email,
+      description: user.description || 'Enterprise AI and immersive event technology.',
+      products: user.products || 'AI platforms, Smart kiosks'
+    });
+    setLogo(user.logo || '');
+  }, [user.company, user.name, user.email, user.description, user.products, user.logo]);
+  const initials=form.company.trim().slice(0,2).toUpperCase()||'CO';
+  const uploadLogo=event=>{
+    const file=event.target.files?.[0];
+    event.target.value='';
+    if(!file)return;
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type)){
+      setLogoError('Choose a PNG, JPG or WebP image.');
+      return;
+    }
+    if(file.size>2*1024*1024){
+      setLogoError('The logo must be 2 MB or smaller.');
+      return;
+    }
+    setLogoError('');
+    setReadingLogo(true);
+    const reader=new FileReader();
+    reader.onload=()=>{
+      if(typeof reader.result!=='string'){
+        setLogoError('The selected image could not be read. Please choose another file.');
+      }else{
+        setLogo(reader.result);
+        updateUser({logo:reader.result});
+        notify('Company logo uploaded and saved');
+      }
+      setReadingLogo(false);
+    };
+    reader.onerror=()=>{
+      setLogoError('The selected image could not be read. Please choose another file.');
+      setReadingLogo(false);
+    };
+    try{
+      reader.readAsDataURL(file);
+    }catch(error){
+      setLogoError(error.message||'The selected image could not be read. Please choose another file.');
+      setReadingLogo(false);
+    }
+  };
+  const save=async e=>{
+    e.preventDefault();
+    setProfileError('');
+    setSavingProfile(true);
+    try{
+      await updateProfile({
+        company:form.company.trim(),
+        name:form.contact.trim(),
+        email:form.email.trim(),
+        description:form.description.trim(),
+        products:form.products.trim()
+      });
+      notify('Company profile updated');
+    }catch(error){
+      setProfileError(error?.message||'Company profile could not be updated.');
+    }finally{
+      setSavingProfile(false);
+    }
+  };
+  return <>
+    <PageHeading eyebrow="Exhibitor account" title="Company profile" />
+    <form className="profile-layout" onSubmit={save}>
+      <aside className="profile-card panel">
+        <div className="profile-logo">{logo?<img src={logo} alt={`Logo for ${form.company}`}/>:initials}</div>
+        <h3>{form.company}</h3>
+        <p>Technology · Dubai</p>
+        <input ref={logoInput} className="logo-file-input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Company logo image" onChange={uploadLogo}/>
+        <button type="button" className="btn btn-outline-dark w-100" disabled={readingLogo} onClick={()=>logoInput.current?.click()}><FiUpload/>{readingLogo?' Uploading…':' Upload logo'}</button>
+        {logoError&&<p className="logo-upload-error" role="alert">{logoError}</p>}
+      </aside>
+      <section className="panel profile-form">
+        <h3>Business information</h3>
+        <div className="form-grid">
+          <label>Company name<input value={form.company} onChange={e=>setForm({...form,company:e.target.value})}/></label>
+          <label>Contact person<input value={form.contact} onChange={e=>setForm({...form,contact:e.target.value})}/></label>
+          <label>Email address<input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
+          <label>Products and services<input value={form.products} onChange={e=>setForm({...form,products:e.target.value})}/></label>
+          <label className="full">Company description<textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
+        </div>
+        {profileError&&<p role="alert">{profileError}</p>}
+        <div className="dialog-actions"><button className="btn btn-dark" disabled={savingProfile}>{savingProfile?'Saving…':'Save changes'}</button></div>
+      </section>
+    </form>
+    <SessionActions />
+  </>;
+}
+
+function AccountProfile({user,notify}) {
+  const { updateProfile } = useAuth();
+  const [form,setForm]=useState({
+    name:user.name||'',
+    email:user.email||'',
+    organization:user.organization||user.company||''
+  });
+  const [savingProfile,setSavingProfile]=useState(false);
+  const [profileError,setProfileError]=useState('');
+  useEffect(() => {
+    setForm({
+      name: user.name || '',
+      email: user.email || '',
+      organization: user.organization || user.company || ''
+    });
+  }, [user.name, user.email, user.organization, user.company]);
+  const roleTitle=user.role==='organizer'?'Organizer':user.role==='attendee'?'Attendee':'Exhibitor';
+  const save=async event=>{
+    event.preventDefault();
+    setProfileError('');
+    setSavingProfile(true);
+    try{
+      await updateProfile({
+        name:form.name.trim(),
+        email:form.email.trim(),
+        organization:form.organization.trim()
+      });
+      notify('Profile updated');
+    }catch(error){
+      setProfileError(error?.message||'Your profile could not be updated.');
+    }finally{
+      setSavingProfile(false);
+    }
+  };
+  return <>
+    <PageHeading eyebrow="Account" title="My profile" />
+    <div className="profile-layout">
+      <aside className="profile-card panel">
+        <div className="profile-logo">{(form.name.slice(0,2)||'ES').toUpperCase()}</div>
+        <h3>{form.name||'Your name'}</h3>
+        <p>{form.email}</p>
+        <span className="profile-role">{roleTitle}</span>
+        <dl className="profile-details">
+          <div><dt>Account type</dt><dd>{roleTitle}</dd></div>
+          {form.organization&&<div><dt>Organization</dt><dd>{form.organization}</dd></div>}
+        </dl>
+      </aside>
+      <form className="panel profile-form" onSubmit={save}>
+        <h3>Personal information</h3>
+        <div className="form-grid">
+          <label>Full name<input required value={form.name} onChange={event=>setForm({...form,name:event.target.value})}/></label>
+          <label>Email address<input type="email" required value={form.email} onChange={event=>setForm({...form,email:event.target.value})}/></label>
+          <label className="full">Organization (optional)<input value={form.organization} onChange={event=>setForm({...form,organization:event.target.value})} placeholder="Your organization"/></label>
+        </div>
+        {profileError&&<p role="alert">{profileError}</p>}
+        <div className="dialog-actions"><button className="btn btn-dark" disabled={savingProfile}>{savingProfile?'Saving…':'Save changes'}</button></div>
+      </form>
+    </div>
+    <SessionActions />
+  </>;
+}
+
+function SessionActions() {
+  const { logoutAll } = useAuth();
+  const navigate = useNavigate();
+
+  return (
+    <section className="panel">
+      <h3>Sessions</h3>
+      <p>Sign out this account on every device, including this one.</p>
+      <button
+        className="btn btn-outline-dark"
+        type="button"
+        onClick={() => {
+          logoutAll();
+          navigate('/', { replace: true });
+        }}
+      >
+        Log out all devices
+      </button>
+    </section>
+  );
+}
+
+function Feedback({notify}) {
+  const [type,setType]=useState('Suggestion'); const [message,setMessage]=useState('');
+  const [history,setHistory]=useState([]);
+  useEffect(()=>{feedbackApi.list().then(response=>setHistory(response.data||[])).catch(()=>setHistory([]));},[]);
+  const submit=async e=>{e.preventDefault();if(!message.trim())return;const response=await feedbackApi.create({type,message,status:'Submitted',date:'Today'});const created=response.data?.data||response.data||{id:Date.now().toString(),type,message,status:'Submitted',date:'Today'};setHistory(items=>[created,...items]);setMessage('');notify('Feedback submitted')};
+  return <>
+    <PageHeading eyebrow="Support" title="Feedback & support" />
+    <div className="feedback-layout"><form className="panel feedback-form" onSubmit={submit}><h3>How can we help?</h3><div className="feedback-types">{['Suggestion','Issue','Support'].map(t=><button type="button" className={type===t?'active':''} key={t} onClick={()=>setType(t)}>{t}</button>)}</div><label>Tell us more<textarea required value={message} onChange={e=>setMessage(e.target.value)} placeholder="Share details..."/></label><button className="btn btn-dark">Submit feedback</button></form><section className="panel feedback-history"><h3>Feedback history</h3>{history.map(item=><article key={item.id}><div><b>{item.type}</b><p>{item.message}</p></div><span>{item.status}</span><small>{item.date}</small></article>)}</section></div>
+  </>;
+}
+
+function NotificationsPage({notifications,setNotifications}) {
+  const markAll=async()=>{await Promise.all(notifications.map(n=>notificationApi.patch(n.id,{unread:false})));setNotifications(items=>items.map(item=>({...item,unread:false})))};
+  return <>
+    <PageHeading eyebrow="Updates" title="Notifications" action={<button className="btn btn-outline-dark" onClick={markAll}>Mark all as read</button>} />
+    <section className="notifications-page panel">{notifications.map(item=><article className={item.unread?'unread':''} key={item.id}><span className="notification-icon"><FiBell/></span><div><b>{item.title}</b><p>{item.message}</p><small>{item.time}</small></div>{item.unread&&<button onClick={()=>notificationApi.patch(item.id,{unread:false}).then(()=>setNotifications(items=>items.map(i=>i.id===item.id?{...i,unread:false}:i)))}>Mark read</button>}</article>)}</section>
+  </>;
+}
+
+function Discover({notify}) {
+  const [expos,setExpos]=useState([]);const [loading,setLoading]=useState(true);
+  const navigate=useNavigate();
+  useEffect(()=>expoApi.list().then(r=>setExpos(r.data)).finally(()=>setLoading(false)),[]);
+  return <>
+    <PageHeading eyebrow="Explore" title="Discover events" />
+    {loading?<LoadingRows/>:<div className="event-grid dashboard-events">{expos.map((expo,i)=><article className="event-card" key={expo.id}><div className="event-cover" style={{background:['#bfe6ef','#ded8fa','#f3dbc4'][i%3]}}><span className="event-label">{expo.theme}</span><div className="event-art"><span/><span/><span/></div></div><div className="event-body"><small>{expo.date}</small><h3>{expo.title}</h3><p><FiMapPin/> {expo.location}</p><button className="btn btn-dark w-100" disabled={expo.status?.toLowerCase()!=='published'} onClick={()=>navigate(`/events/${encodeURIComponent(expo.id)}/book`)}>{expo.status?.toLowerCase()==='published'?'Register for event':'Not open for registration'}</button></div></article>)}</div>}
+  </>;
+}
+
+function ExhibitorDirectory({notify}) {
+  const [items,setItems]=useState([]);const [query,setQuery]=useState('');const [category,setCategory]=useState('All');
+  useEffect(()=>exhibitorApi.getRegistered().then(r=>setItems(r.data)),[]);
+  const filtered=items.filter(x=>(category==='All'||x.category===category)&&`${x.company} ${x.products}`.toLowerCase().includes(query.toLowerCase()));
+  return <>
+    <PageHeading eyebrow="Marketplace" title="Exhibitor directory" />
+    <div className="directory-toolbar panel"><div className="table-search"><FiSearch/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search company or products"/></div><select value={category} onChange={e=>setCategory(e.target.value)}><option>All</option><option>Technology</option><option>Software</option><option>Sustainability</option></select></div>
+    <div className="exhibitor-directory">{filtered.map(x=><article className="panel" key={x.id}><div className="company-logo">{x.company.slice(0,2).toUpperCase()}</div><span className="directory-category">{x.category}</span><h3>{x.company}</h3><p>{x.description}</p><small><FiMap/> Booth {x.booth||'TBA'}</small><div><a className="btn btn-outline-dark" href={`mailto:${encodeURIComponent(x.email||'')}?subject=${encodeURIComponent(`EventSphere inquiry for ${x.company}`)}`}><FiSend/> Contact</a><button className="btn btn-dark" onClick={()=>notify(`Live chat is not connected for ${x.company}. Use Contact to send an email instead.`)}><FiMessageCircle/> Chat</button></div></article>)}</div>
+  </>;
+}
+
+function Bookmarks({notify}) {
+  const [bookmarks,setBookmarks]=useState(()=>{
+    try {
+      const stored=JSON.parse(localStorage.getItem('eventsphere_session_bookmarks')||'[]');
+      return Array.isArray(stored)?stored:[];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(()=>{scheduleApi.list().then(response=>{
+    const sessions=response.data||[];
+    setBookmarks(current=>{
+      if(current.length) return current;
+      const saved=sessions.filter(session=>session.title==='AI in Live Experiences');
+      return saved;
+    });
+  }).catch(()=>{});},[]);
+  const removeBookmark=item=>{
+    setBookmarks(current=>{
+      const next=current.filter(bookmark=>bookmark.id!==item.id);
+      localStorage.setItem('eventsphere_session_bookmarks',JSON.stringify(next));
+      return next;
+    });
+    notify('Bookmark removed');
+  };
+  return <>
+    <PageHeading eyebrow="My agenda" title="Bookmarked sessions" />
+    {bookmarks.length?<div className="timeline panel">{bookmarks.map(item=><article key={item.id}><time>{item.time}</time><span className="timeline-dot workshop"/><div><span className="session-type">{item.type||'Session'}</span><h3>{item.title}</h3><p>{item.location} · {item.speaker}</p></div><button className="btn btn-outline-dark" onClick={()=>removeBookmark(item)}><FiBookmark/> Remove</button></article>)}</div>:<section className="empty-state panel"><FiBookmark/><h3>No bookmarked sessions</h3><p>Open the event schedule and save sessions to find them here.</p></section>}
+  </>;
+}

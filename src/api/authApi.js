@@ -1,0 +1,57 @@
+import { send, authRequest } from './apiClient';
+
+const post = (path, body) => send('POST', path, body);
+const authPost = (path, body) => authRequest('POST', path, body);
+
+const toUser = user => ({ ...user, id: user._id, role: user.role?.toLowerCase() });
+
+const getProfile = async () => {
+  const { data } = await authRequest('GET', '/auth/myprofile');
+  return { data: toUser(data) };
+};
+
+const registerUser = ({ company, role, ...rest }) =>
+  post('/auth/register', {
+    ...rest,
+    role: role === 'exhibitor' ? 'Exhibitor' : 'Attendee',
+    ...(company && { companyName: company })
+  });
+
+const loginUser = async credentials => {
+  const { data } = await post('/auth/login', credentials);
+  const { data: user } = await send('GET', '/auth/myprofile', undefined, data.Token);
+  return { data: { user: toUser(user), token: data.Token } };
+};
+
+const updateProfile = async payload => {
+  const { data } = await authRequest('PUT', '/auth/update-profile', payload);
+  return {
+    data: {
+      message: data.Message,
+      emailVerificationRequired: data.EmailVerificationRequired,
+      user: toUser(data.User)
+    }
+  };
+};
+
+const applyExhibitor = async ({ company, companyName }) => {
+  await authPost('/auth/apply-exhibitor', { companyName: companyName || company });
+  const { data: user } = await getProfile();
+  return { data: { user } };
+};
+
+export const authApi = {
+  register: registerUser,
+  verifyOtp: payload => post('/auth/verify-otp', payload),
+  resendOtp: payload => post('/auth/resend-otp', payload),
+  login: loginUser,
+  logout: () => post('/auth/logout'),
+  logoutAll: () => post('/auth/logout-all'),
+  forgotPassword: payload => post('/auth/forgot-password', payload),
+  resetPassword: payload => post('/auth/reset-password', payload),
+  myProfile: getProfile,
+  updateProfile,
+  verifyEmailChange: payload => authPost('/auth/verify-email-change', payload),
+  resendEmailChangeOtp: payload => authPost('/auth/resend-email-change-otp', payload),
+  applyExhibitor
+};

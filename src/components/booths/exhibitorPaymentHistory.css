@@ -1,0 +1,145 @@
+.exhibitor-payment-history {
+  display: grid;
+  gap: 18px;
+}
+
+.exhibitor-payment-history .page-heading p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.payment-history-demo-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid #ead8a8;
+  border-radius: 10px;
+  color: #70531a;
+  background: #fff9e9;
+  font-size: .83rem;
+  font-weight: 700;
+}
+
+.payment-history-demo-notice svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.payment-history-state {
+  padding: 28px;
+  color: var(--muted);
+}
+
+.payment-history-state h2,
+.payment-history-state p {
+  margin: 0;
+}
+
+.payment-history-state p {
+  margin-top: 7px;
+}
+
+.payment-history-error {
+  color: #9c2530;
+}
+
+.payment-history-table {
+  overflow: hidden;
+}
+
+.payment-history-table th {
+  white-space: nowrap;
+}
+
+.payment-history-table td {
+  vertical-align: middle;
+}
+
+.payment-history-table td small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: .7rem;
+}
+
+.demo-transaction-id {
+  font-size: .76rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.payment-history-table td .status {
+  white-space: nowrap;
+}
+
+.payment-status-pending {
+  color: #74510a;
+  background: #fff0c2;
+}
+
+.payment-status-successful {
+  color: #176b3e;
+  background: #d9f3e3;
+}
+
+.payment-status-failed {
+  color: #a51f2b;
+  background: #ffe0e2;
+}
+
+.payment-receipt-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--white);
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.payment-receipt-button:hover {
+  border-color: #79649f;
+  background: var(--soft);
+}
+
+.payment-history-actions {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.payment-cancel-button {
+  padding: 3px 0;
+  border: 0;
+  color: #a51f2b;
+  background: transparent;
+  font: inherit;
+  font-size: .7rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.payment-cancel-button:disabled {
+  cursor: wait;
+}
+
+html[data-theme="dark"] .payment-history-demo-notice {
+  border-color: #65532b;
+  color: #f0d58f;
+  background: #302a1c;
+}
+
+html[data-theme="dark"] .payment-receipt-button {
+  border-color: var(--line);
+  color: var(--ink);
+  background: #10182a;
+}

@@ -1,0 +1,200 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { BoothFloorProvider } from '../../context/BoothFloorContext';
+import { useAuth } from '../../context/AuthContext';
+import { boothApi } from '../../api/boothApi';
+import { exhibitorApi } from '../../api/exhibitorApi';
+import BoothManagement from './BoothManagement';
+
+jest.mock('../../context/AuthContext', () => ({ useAuth: jest.fn() }));
+jest.mock('../../utils/demoPaymentReceipt', () => ({
+  downloadDemoPaymentReceipt: jest.fn()
+}));
+jest.mock('../../api/boothApi', () => ({
+  boothApi: {
+    getAll: jest.fn().mockResolvedValue({ data: [] }),
+    getForFloor: jest.fn().mockResolvedValue({ data: null }),
+    getBoothFromFloor: jest.fn().mockResolvedValue({ data: null }),
+    updateInExpo: jest.fn().mockResolvedValue({ data: { id: 'booth-created' } }),
+    deleteInExpo: jest.fn().mockResolvedValue({ data: { deleted: true } }),
+    assignInExpo: jest.fn().mockResolvedValue({ data: { id: 'booth-created', status: 'Booked' } }),
+    createInFloor: jest.fn().mockResolvedValue({ data: { id: 'booth-created' } }),
+    createMultipleInFloor: jest.fn().mockImplementation((_floorId, booths) => Promise.resolve({
+      data: booths.map((booth, index) => ({ ...booth, id: `bulk-${index}` }))
+    })),
+    beginDemoBooking: jest.fn(),
+    payDemoBooking: jest.fn(),
+    cancelDemoBooking: jest.fn()
+  }
+}));
+
+jest.mock('../../api/exhibitorApi', () => ({
+  exhibitorApi: {
+    getRegistered: jest.fn().mockResolvedValue({
+      data: [{ id: 'x1', company: 'Nova Exhibitions', status: 'Approved' }]
+    }),
+    getMyApplication: jest.fn().mockResolvedValue({
+      data: { id: 'x1', company: 'Nova Exhibitions', status: 'Approved' }
+    })
+  }
+}));
+
+function renderBoothManagement(role, notify = jest.fn(), exhibitorStatus = 'Approved') {
+  useAuth.mockReturnValue({
+    user: { id: 'u2', name: 'Demo Contact', company: 'Nova Exhibitions' }
+  });
+  if (role === 'exhibitor') {
+    exhibitorApi.getMyApplication.mockResolvedValue({
+      data: { id: 'x1', company: 'Nova Exhibitions', status: exhibitorStatus }
+    });
+  }
+  render(
+    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <BoothFloorProvider>
+        <BoothManagement role={role} notify={notify} />
+      </BoothFloorProvider>
+    </MemoryRouter>
+  );
+  return notify;
+}
+
+test('organizer can add a floor and add a booth to it', async () => {
+  const notify = renderBoothManagement('organizer');
+  boothApi.createInFloor.mockResolvedValue({ data: { id: 'booth-created' } });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add Floor' }));
+  const floorDialog = screen.getByRole('dialog', { name: 'Add a floor' });
+  fireEvent.change(within(floorDialog).getByLabelText('Floor name'), { target: { value: 'Third Floor' } });
+  fireEvent.change(within(floorDialog).getByLabelText('Floor number'), { target: { value: '3' } });
+  fireEvent.change(within(floorDialog).getByLabelText('Select event / expo'), { target: { value: 'e2' } });
+  fireEvent.click(within(floorDialog).getByRole('button', { name: 'Add Floor' }));
+
+  expect(screen.getByRole('tab', { name: /Third Floor/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: /Third Floor/ }));
+  fireEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Add Booth' }));
+  const boothDialog = screen.getByRole('dialog', { name: 'Add a booth' });
+  fireEvent.change(within(boothDialog).getByLabelText('Booth number'), { target: { value: 'T01' } });
+  fireEvent.change(within(boothDialog).getByLabelText('Booth size'), { target: { value: '3m × 3m' } });
+  fireEvent.change(within(boothDialog).getByLabelText('Booth price (USD)'), { target: { value: '1500' } });
+  fireEvent.click(within(boothDialog).getByRole('button', { name: 'Add Booth' }));
+
+  await waitFor(() => expect(screen.getByText('T01')).toBeInTheDocument());
+  expect(screen.getByText('$1,500')).toBeInTheDocument();
+  expect(notify).toHaveBeenCalledWith('Booth T01 added to Third Floor.');
+});
+
+test('organizer can add multiple sequential booths and duplicate numbers are blocked', async () => {
+  const notify = renderBoothManagement('organizer');
+  boothApi.createMultipleInFloor.mockClear();
+  boothApi.createMultipleInFloor.mockImplementation((_floorId, booths) => Promise.resolve({
+    data: booths.map((booth, index) => ({ ...booth, id: `bulk-${index}` }))
+  }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add Multiple Booths' }));
+  const dialog = screen.getByRole('dialog', { name: 'Add multiple booths' });
+  fireEvent.change(within(dialog).getByLabelText('Number of booths'), { target: { value: '2' } });
+  fireEvent.change(within(dialog).getByLabelText('Booth prefix'), { target: { value: 'A' } });
+  fireEvent.change(within(dialog).getByLabelText('Starting number'), { target: { value: '5' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add booths' }));
+
+  expect(notify).toHaveBeenCalledWith('One or more generated booth numbers already exist on this floor.');
+  expect(boothApi.createMultipleInFloor).not.toHaveBeenCalled();
+
+  fireEvent.change(within(dialog).getByLabelText('Booth prefix'), { target: { value: 'Z' } });
+  fireEvent.change(within(dialog).getByLabelText('Starting number'), { target: { value: '7' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add booths' }));
+
+  expect(await screen.findByText('Z07')).toBeInTheDocument();
+  expect(screen.getByText('Z08')).toBeInTheDocument();
+  expect(boothApi.createMultipleInFloor).toHaveBeenCalledWith('floor-ground', expect.arrayContaining([
+    expect.objectContaining({ number: 'Z07', status: 'Available' }),
+    expect.objectContaining({ number: 'Z08', status: 'Available' })
+  ]));
+  expect(notify).toHaveBeenCalledWith('2 booths added to Ground Floor.');
+});
+
+test('exhibitor can view booth statuses but not floor management controls', async () => {
+  renderBoothManagement('exhibitor');
+
+  await waitFor(() => expect(screen.getByRole('button', { name: /A01, Available/ })).toBeEnabled());
+  expect(screen.getByRole('button', { name: /A02, Reserved/ })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Add Floor' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Edit .*Floor/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Delete .*Floor/ })).not.toBeInTheDocument();
+});
+
+test('approved exhibitor can complete a successful demo booth payment', async () => {
+  exhibitorApi.getMyApplication.mockResolvedValue({
+    data: { id: 'x1', company: 'Nova Exhibitions', status: 'Approved' }
+  });
+  const notify = renderBoothManagement('exhibitor');
+  boothApi.beginDemoBooking.mockResolvedValue({
+    data: {
+      payment: {
+        id: 'payment-1',
+        bookingId: 'demo-booking-1',
+        transactionId: 'DEMO-TXN-1',
+        amount: 1200,
+        status: 'Pending'
+      },
+      booth: {
+        id: 'booth-a01',
+        floorId: 'floor-ground',
+        number: 'A01',
+        size: '3m × 3m',
+        price: 1200,
+        status: 'Reserved',
+        exhibitor: 'Nova Exhibitions'
+      }
+    }
+  });
+  boothApi.payDemoBooking.mockResolvedValue({
+    data: {
+      payment: {
+        id: 'payment-1',
+        bookingId: 'demo-booking-1',
+        transactionId: 'DEMO-TXN-1',
+        amount: 1200,
+        status: 'Successful',
+        paymentMethod: 'Credit Card (Demo)'
+      },
+      booth: {
+        id: 'booth-a01',
+        floorId: 'floor-ground',
+        number: 'A01',
+        size: '3m × 3m',
+        price: 1200,
+        status: 'Booked',
+        exhibitor: 'Nova Exhibitions'
+      }
+    }
+  });
+
+  await waitFor(() => expect(screen.getByRole('button', { name: /A01, Available/ })).toBeEnabled());
+  expect(screen.getByRole('button', { name: /A02, Reserved/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /A01, Available/ }));
+  const summary = screen.getByRole('dialog', { name: /Booking summary/ });
+  expect(within(summary).getByText('Tech Expo 2026')).toBeInTheDocument();
+  expect(within(summary).getAllByText('$1,200')).toHaveLength(2);
+  fireEvent.click(within(summary).getByRole('button', { name: 'Proceed to Demo Payment' }));
+
+  const payment = await screen.findByRole('dialog', { name: /Demo payment/ });
+  expect(within(payment).getAllByText(/DEMO PAYMENT/)).toHaveLength(2);
+  fireEvent.click(within(payment).getByRole('button', { name: 'Pay Now (Demo)' }));
+
+  expect(await screen.findByText(/demo payment is successful/i)).toBeInTheDocument();
+  expect(boothApi.beginDemoBooking).toHaveBeenCalledWith('floor-ground', 'booth-a01');
+  expect(boothApi.payDemoBooking).toHaveBeenCalledWith('demo-booking-1', {
+    paymentMethod: 'Credit Card (Demo)',
+    outcome: 'Successful'
+  });
+  expect(screen.getByRole('button', { name: /A01, Booked/ })).toBeDisabled();
+  expect(notify).toHaveBeenCalledWith('Demo payment successful. Booth A01 is booked.');
+});
+
+test('unapproved exhibitor cannot start a booth booking', async () => {
+  renderBoothManagement('exhibitor', jest.fn(), 'Pending');
+
+  expect(await screen.findByText(/pending organizer approval/i)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /A01, Available/ })).toBeDisabled();
+});

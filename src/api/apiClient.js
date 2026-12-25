@@ -1,0 +1,63 @@
+const TOKEN_KEY = 'eventsphere_token';
+
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+
+export const send = async (method, path, body, token) => {
+  const res = await fetch(`${process.env.REACT_APP_API_URL}${path}`, {
+    method,
+    headers: {
+      ...(body && { 'Content-Type': 'application/json' }),
+      ...(token && { Authorization: `Bearer ${token}` })
+    },
+    credentials: 'include',
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const error = new Error(data.Errors?.join(', ') || data.Message || 'Request failed');
+    error.status = res.status;
+    throw error;
+  }
+  return { data };
+};
+
+const endSession = () => {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem('eventsphere_user');
+  window.location.assign('/login');
+};
+
+let refreshing = null;
+
+const refreshToken = failedToken => {
+  const run = async () => {
+    const current = getToken();
+    if (!current) throw new Error('Please log in again');
+    if (current !== failedToken) return current; // kisi aur tab ne refresh kar liya
+    try {
+      const { data } = await send('POST', '/auth/refresh');
+      localStorage.setItem(TOKEN_KEY, data.Token);
+      return data.Token;
+    } catch (error) {
+      if (error.status === 401) endSession();
+      throw error;
+    }
+  };
+
+  // Ek waqt mein sirf ek refresh, kyunke backend purana refresh token delete kar deta hai
+  refreshing ||= Promise.resolve(
+    navigator.locks ? navigator.locks.request('eventsphere-refresh', run) : run()
+  ).finally(() => { refreshing = null; });
+
+  return refreshing;
+};
+
+export const authRequest = async (method, path, body) => {
+  const token = getToken();
+  try {
+    return await send(method, path, body, token);
+  } catch (error) {
+    if (error.status !== 401 || !token) throw error;
+    return send(method, path, body, await refreshToken(token));
+  }
+};

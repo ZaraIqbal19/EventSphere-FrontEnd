@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" role="img" aria-label="Wellness and Mindful Living Expo event artwork">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#123b54"/><stop offset="1" stop-color="#16869a"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#a6ebdf" stop-opacity=".32"/><stop offset="1" stop-color="#a6ebdf" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M38 0H0V38" fill="none" stroke="#fff" stroke-opacity=".11" stroke-width="1"/></pattern>
+  </defs>
+  <rect width="760" height="440" fill="url(#bg)"/>
+  <rect width="760" height="440" fill="url(#grid)"/>
+  <circle cx="576" cy="210" r="230" fill="url(#glow)"/>
+  <circle cx="514" cy="214" r="145" fill="none" stroke="#a6ebdf" stroke-opacity=".15" stroke-width="2"/>
+  <circle cx="514" cy="214" r="112" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="1"/>
+  <path d="M0 366C146 306 245 413 384 356s249-54 376 2v82H0Z" fill="#071525" fill-opacity=".16"/>
+  <g transform="translate(455 105)" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".95"><path d="M91 151c-39 0-62-23-62-53 25 0 47 10 62 29 15-19 37-29 62-29 0 30-23 53-62 53Zm0-25c-28-20-39-45-25-70 18 10 28 26 25 49 3-23 15-39 33-49 14 25 3 50-25 70m-8 25v-39"/></g>
+  <g fill="#a6ebdf" opacity=".9"><circle cx="602" cy="76" r="5"/><circle cx="635" cy="100" r="3"/><circle cx="466" cy="330" r="4"/></g>
+  <path d="M60 348h112" stroke="#a6ebdf" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+  <text x="60" y="382" fill="#fff" fill-opacity=".82" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="3">HEALTH &amp; WELLNESS</text>
+</svg>

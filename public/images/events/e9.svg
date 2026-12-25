@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" role="img" aria-label="FinTech Forward 2027 event artwork">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#102c4d"/><stop offset="1" stop-color="#1665a0"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#73e0ee" stop-opacity=".32"/><stop offset="1" stop-color="#73e0ee" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M38 0H0V38" fill="none" stroke="#fff" stroke-opacity=".11" stroke-width="1"/></pattern>
+  </defs>
+  <rect width="760" height="440" fill="url(#bg)"/>
+  <rect width="760" height="440" fill="url(#grid)"/>
+  <circle cx="540" cy="210" r="230" fill="url(#glow)"/>
+  <circle cx="550" cy="214" r="145" fill="none" stroke="#73e0ee" stroke-opacity=".15" stroke-width="2"/>
+  <circle cx="550" cy="214" r="112" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="1"/>
+  <path d="M0 366C146 306 245 413 384 356s249-54 376 2v82H0Z" fill="#071525" fill-opacity=".16"/>
+  <g transform="translate(455 105)" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".95"><path d="M31 150V98h24v52m18 0V72h24v78m18 0V48h24v102m18 0V28h24v122"/><path d="m30 75 37-22 30 13 47-39 20 11"/><circle cx="67" cy="53" r="5"/><circle cx="97" cy="66" r="5"/><circle cx="144" cy="27" r="5"/></g>
+  <g fill="#73e0ee" opacity=".9"><circle cx="638" cy="76" r="5"/><circle cx="671" cy="100" r="3"/><circle cx="430" cy="330" r="4"/></g>
+  <path d="M60 348h112" stroke="#73e0ee" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+  <text x="60" y="382" fill="#fff" fill-opacity=".82" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="3">FUTURE TECHNOLOGY</text>
+</svg>

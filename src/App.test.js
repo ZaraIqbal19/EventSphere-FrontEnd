@@ -1,8 +1,786 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
+import { authApi } from './api/authApi';
+import { bookingApi } from './api/bookingApi';
 
-test('renders learn react link', () => {
+beforeEach(() => {
+  window.history.replaceState({}, '', '/');
+  localStorage.removeItem('eventsphere_theme');
+  localStorage.removeItem('eventsphere_user');
+  localStorage.removeItem('eventsphere_token');
+  localStorage.removeItem('eventsphere_attendees');
+  localStorage.removeItem('eventsphere_bookings');
+  localStorage.removeItem('eventsphere_expos');
+  localStorage.removeItem('eventsphere_expo_catalog_version');
+  localStorage.removeItem('eventsphere_notifications');
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  document.documentElement.removeAttribute('data-theme');
+  localStorage.removeItem('eventsphere_attendees');
+  localStorage.removeItem('eventsphere_bookings');
+  localStorage.removeItem('eventsphere_expos');
+  localStorage.removeItem('eventsphere_expo_catalog_version');
+  localStorage.removeItem('eventsphere_notifications');
+});
+
+test('renders the public site, chatbot and theme toggle', async () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /every event/i })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Quick Links' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Roles' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Open AI assistant' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to dark mode' }));
+  expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+  fireEvent.click(screen.getByRole('button', { name: 'Open AI assistant' }));
+  expect(screen.getByText(/demo assistant · not a human representative/i)).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Ask the EventSphere AI assistant' }), { target: { value: 'help' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  expect(await screen.findByText(/I’m the EventSphere AI assistant, not a human representative/i)).toBeInTheDocument();
+});
+
+test('opens Help and Support from the Contact navbar link and footer', async () => {
+  render(<App />);
+
+  const navbarHelpLink = screen.getByRole('link', { name: 'Contact' });
+  expect(screen.getByRole('link', { name: 'Help & Support' })).toBeInTheDocument();
+  fireEvent.click(navbarHelpLink);
+
+  expect(await screen.findByRole('heading', { name: 'Help & Support' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Frequently asked questions' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Send us a message' })).toBeInTheDocument();
+  expect(screen.getByTitle('Map showing Karachi, Pakistan')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Contact' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Help & Support' })).toBeInTheDocument();
+  expect(screen.getAllByRole('link', { name: 'hello@eventsphere.com' })).toHaveLength(2);
+  expect(screen.getAllByRole('link', { name: '+92 300 000 0000' })).toHaveLength(2);
+
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Alex Carter' } });
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'alex@example.com' } });
+  fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Event question' } });
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'I have a question about an event.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Submit message' }));
+  expect(screen.getByRole('status')).toHaveTextContent(/this demo did not send your message/i);
+});
+
+test('redirects the old contact URL to Help and Support', async () => {
+  window.history.replaceState({}, '', '/contact');
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'Help & Support' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/help-support');
+});
+
+test('opens the About page from the navbar and footer links', async () => {
+  render(<App />);
+
+  const aboutLinks = screen.getAllByRole('link', { name: 'About Us' });
+  expect(aboutLinks).toHaveLength(2);
+  aboutLinks.forEach(link => expect(link).toHaveAttribute('href', '/about'));
+  fireEvent.click(aboutLinks[0]);
+
+  expect(await screen.findByRole('heading', { name: /events work better when everyone is connected/i })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /one platform for every part of your event/i })).toBeInTheDocument();
+});
+
+test('opens the events page from the navbar and footer links', async () => {
+  render(<App />);
+
+  const eventsLinks = screen.getAllByRole('link', { name: /explore events/i })
+    .filter(link => link.getAttribute('href') === '/events');
+  expect(eventsLinks).toHaveLength(2);
+  eventsLinks.forEach(link => expect(link).toHaveAttribute('href', '/events'));
+  fireEvent.click(eventsLinks[0]);
+
+  expect(await screen.findByRole('heading', { name: 'Explore events' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Tech Expo 2026' })).toBeInTheDocument();
+
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search events' }), { target: { value: 'Berlin' } });
+  expect(await screen.findByRole('heading', { name: 'Creative Industries Expo' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Tech Expo 2026' })).not.toBeInTheDocument();
+});
+
+test('shows the expanded event catalog and filters it by category', async () => {
+  render(<App />);
+  fireEvent.click(screen.getByRole('link', { name: 'Explore Events' }));
+
+  expect(await screen.findByText('22 events')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Cybersecurity Leadership Forum' })).toBeInTheDocument();
+  const eventImages = Array.from(document.querySelectorAll('.events-page .event-cover-image'));
+  expect(eventImages).toHaveLength(22);
+  expect(new Set(eventImages.map(image => image.getAttribute('src'))).size).toBe(22);
+  fireEvent.click(screen.getByRole('button', { name: 'Sustainability' }));
+
+  expect(screen.getByRole('heading', { name: 'Green Horizons Sustainability Expo' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Cybersecurity Leadership Forum' })).not.toBeInTheDocument();
+});
+
+test('signs in with the default organizer account and opens attendee management', async () => {
+  render(<App />);
+  fireEvent.click(screen.getAllByRole('link', { name: 'Login' })[0]);
+  expect(screen.queryByText(/admin@eventsphere\.com/i)).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+
+  expect(await screen.findByRole('heading', { name: /welcome back, olivia/i }, { timeout: 5000 })).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem('eventsphere_user')).role).toBe('organizer');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Expos' }));
+  expect(screen.getByRole('button', { name: 'Create event' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
+  expect(screen.getByRole('heading', { name: 'Create expo' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Attendees' }));
+  expect(await screen.findByRole('heading', { name: 'Attendee management' })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: 'Check in Ava Thompson' }));
+  const avaRow = await screen.findByRole('row', { name: /Ava Thompson/ });
+  await waitFor(() => expect(within(avaRow).getByText('Checked in')).toBeInTheDocument());
+}, 10000);
+
+test('attendee sign-in stays on the public homepage and exposes attendee account links', async () => {
+  render(<App />);
+  fireEvent.click(screen.getAllByRole('link', { name: 'Login' })[0]);
+  fireEvent.change(await screen.findByLabelText('Email address'), { target: { value: 'attendee@eventsphere.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Attendee@123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+  expect(await screen.findByRole('heading', { name: 'Welcome Back, Alex Carter' })).toBeInTheDocument();
+  expect(screen.getByText('Featured')).toBeInTheDocument();
+  const shortcuts = document.querySelector('.attendee-shortcuts');
+  expect(within(shortcuts).getByRole('link', { name: 'My Bookings' })).toBeInTheDocument();
+  expect(within(shortcuts).getByRole('link', { name: 'My Tickets' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: "Open Alex Carter's profile menu" })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Login' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Register' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: "Open Alex Carter's profile menu" }));
+  expect(screen.getByRole('menuitem', { name: 'My Registrations' })).toHaveAttribute('href', '/account/registrations');
+  expect(await screen.findByText('Welcome Back, Alex Carter! 🎉')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss welcome message' }));
+  expect(screen.queryByText('Welcome Back, Alex Carter! 🎉')).not.toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem('eventsphere_user')).role).toBe('attendee');
+});
+
+test('refreshes the signed-in attendee profile from the profile API', async () => {
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'attendee-test',
+    name: 'Cached Name',
+    email: 'alex@example.com',
+    role: 'attendee'
+  }));
+  jest.spyOn(authApi, 'myProfile').mockResolvedValue({
+    data: {
+      user: {
+        id: 'attendee-test',
+        name: 'Server Profile Name',
+        email: 'alex@example.com',
+        role: 'attendee'
+      }
+    }
+  });
+  window.history.replaceState({}, '', '/account/profile');
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'Server Profile Name' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByLabelText('Full name')).toHaveValue('Server Profile Name'));
+});
+
+test('updates the signed-in attendee profile through the profile API', async () => {
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'attendee-test',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  }));
+  window.history.replaceState({}, '', '/account/profile');
+  render(<App />);
+
+  await waitFor(() => expect(screen.queryByText(/refreshing your profile/i)).not.toBeInTheDocument());
+  fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Alex Updated' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  expect(await screen.findByText('Your profile has been updated.')).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem('eventsphere_user')).name).toBe('Alex Updated');
+});
+
+test('sends a password-reset request from the forgot password page', async () => {
+  window.history.replaceState({}, '', '/forgot-password');
+  render(<App />);
+
+  fireEvent.change(await screen.findByLabelText('Email address'), { target: { value: 'alex@example.com' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+
+  expect(await screen.findByText('Check your inbox')).toBeInTheDocument();
+  expect(screen.getByText(/if an account exists for alex@example\.com/i)).toBeInTheDocument();
+  expect(screen.getByText('demo-reset-token')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link', { name: 'Continue to reset' }));
+  expect(await screen.findByLabelText('Reset token')).toHaveValue('demo-reset-token');
+});
+
+test('resets the password only with a valid token', async () => {
+  window.history.replaceState({}, '', '/reset-password?token=invalid-token');
+  render(<App />);
+
+  fireEvent.change(await screen.findByLabelText('New password'), { target: { value: 'NewPassword123' } });
+  fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'NewPassword123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Update password' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(/token is invalid or expired/i);
+  fireEvent.change(screen.getByLabelText('Reset token'), { target: { value: 'demo-reset-token' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Update password' }));
+
+  expect(await screen.findByRole('heading', { name: 'Password updated' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Continue to sign in' })).toHaveAttribute('href', '/login');
+});
+
+test('attendee registrations show an honest empty state and link to events', async () => {
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'u-empty',
+    name: 'Alex Carter',
+    email: 'attendee@eventsphere.com',
+    role: 'attendee'
+  }));
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('button', { name: "Open Alex Carter's profile menu" }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'My Registrations' }));
+
+  expect(await screen.findByRole('heading', { name: "You haven't registered for any events yet!" })).toBeInTheDocument();
+  fireEvent.click(within(document.querySelector('.account-empty')).getByRole('link', { name: 'Explore Events' }));
+  expect(await screen.findByRole('heading', { name: 'Explore events' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/events');
+});
+
+test('default attendee sees separate sample registration data without an issued ticket', async () => {
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'u3',
+    name: 'Alex Carter',
+    email: 'attendee@eventsphere.com',
+    role: 'attendee'
+  }));
+  window.history.replaceState({}, '', '/account/registrations');
+  render(<App />);
+
+  expect(await screen.findByText('Sample preview data only. No booking or payment was created.')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Green Horizons Sustainability Expo' })).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole('link', { name: 'View Details' })[0]);
+
+  expect(await screen.findByRole('heading', { name: 'Registration Details' })).toBeInTheDocument();
+  expect(await screen.findByText('No ticket has been issued. A digital pass becomes available only after payment is verified.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Download PDF Ticket' })).not.toBeInTheDocument();
+}, 15000);
+
+test('attendee registrations can be filtered, sorted and opened with existing ticket tools', async () => {
+  const futureEvent = {
+    id: 'e4',
+    title: 'Green Horizons Sustainability Expo',
+    date: '2099-01-21',
+    endDate: '2099-01-23',
+    startTime: '09:00',
+    location: 'Singapore Expo, Singapore',
+    description: 'Explore practical climate solutions.',
+    status: 'Published'
+  };
+  const pastEvent = {
+    id: 'e1',
+    title: 'Tech Expo 2026',
+    date: '2000-10-18',
+    endDate: '2000-10-20',
+    startTime: '10:00',
+    location: 'Dubai World Trade Centre',
+    description: 'A technology showcase.',
+    status: 'Published'
+  };
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'u3',
+    name: 'Alex Carter',
+    email: 'attendee@eventsphere.com',
+    role: 'attendee'
+  }));
+  localStorage.setItem('eventsphere_expos', JSON.stringify([futureEvent, pastEvent]));
+  localStorage.setItem('eventsphere_expo_catalog_version', '2027-20-event-catalog');
+  localStorage.setItem('eventsphere_bookings', JSON.stringify([
+    {
+      id: 'reg-future',
+      userId: 'u3',
+      eventId: 'e4',
+      eventTitle: futureEvent.title,
+      eventDate: futureEvent.date,
+      eventTime: futureEvent.startTime,
+      eventLocation: futureEvent.location,
+      fullName: 'Alex Carter',
+      email: 'attendee@eventsphere.com',
+      phone: '+1 555 123 4567',
+      ticketType: 'VIP',
+      quantity: 2,
+      totalAmount: 150,
+      currency: 'USD',
+      paymentMethod: 'demo',
+      paymentStatus: 'Demo payment verified — no charge',
+      status: 'Confirmed',
+      bookedAt: '2026-12-12T10:00:00.000Z',
+      bookingReference: 'ESB-REG-FUTURE',
+      isDemoPayment: true,
+      tickets: [{ ticketId: 'ES-REG-FUTURE', verificationToken: 'future-ticket-token', checkedInAt: null }]
+    },
+    {
+      id: 'reg-past',
+      userId: 'u3',
+      eventId: 'e1',
+      eventTitle: pastEvent.title,
+      eventDate: pastEvent.date,
+      eventTime: pastEvent.startTime,
+      eventLocation: pastEvent.location,
+      fullName: 'Alex Carter',
+      email: 'attendee@eventsphere.com',
+      phone: '+1 555 123 4567',
+      ticketType: 'General Admission',
+      quantity: 1,
+      totalAmount: 25,
+      paymentStatus: 'Cancelled before payment',
+      status: 'Cancelled',
+      bookedAt: '2026-11-12T10:00:00.000Z',
+      bookingReference: 'ESB-REG-PAST'
+    }
+  ]));
+  window.history.replaceState({}, '', '/account/registrations');
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'My Registrations' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: futureEvent.title })).toBeInTheDocument();
+  const dateFilter = screen.getByLabelText('Filter registrations by event date');
+  fireEvent.change(dateFilter, { target: { value: 'upcoming' } });
+  expect(await screen.findByRole('heading', { name: futureEvent.title })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: pastEvent.title })).not.toBeInTheDocument();
+
+  fireEvent.change(dateFilter, { target: { value: 'past' } });
+  expect(await screen.findByRole('heading', { name: pastEvent.title })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: futureEvent.title })).not.toBeInTheDocument();
+  fireEvent.change(dateFilter, { target: { value: 'all' } });
+
+  fireEvent.change(screen.getByLabelText('Sort registrations'), { target: { value: 'oldest' } });
+  expect(Array.from(document.querySelectorAll('.registration-card h2')).map(heading => heading.textContent))
+    .toEqual([pastEvent.title, futureEvent.title]);
+  fireEvent.change(screen.getByLabelText('Sort registrations'), { target: { value: 'newest' } });
+  fireEvent.change(screen.getByLabelText('Filter registrations by status'), { target: { value: 'Confirmed' } });
+  expect(screen.getByRole('heading', { name: futureEvent.title })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: pastEvent.title })).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search by event name' }), { target: { value: 'not an event' } });
+  expect(await screen.findByRole('heading', { name: 'No matching registrations' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search by event name' }), { target: { value: 'Green Horizons' } });
+  fireEvent.click(await screen.findByRole('link', { name: 'View Details' }));
+
+  expect(await screen.findByRole('heading', { name: 'Registration Details' })).toBeInTheDocument();
+  expect(await screen.findByText('Singapore Expo, Singapore')).toBeInTheDocument();
+  expect(within(document.querySelector('.registration-detail-grid')).getByText('Alex Carter')).toBeInTheDocument();
+  expect(screen.getByText('ES-REG-FUTURE')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'View Ticket' })).toHaveAttribute('href', '#digital-ticket');
+  expect(screen.getByRole('button', { name: 'Download PDF Ticket' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'View QR Code' })).toBeInTheDocument();
+}, 15000);
+
+test('returns an attendee to the exact event URL and completes the demo ticket flow', async () => {
+  window.history.replaceState({}, '', '/events?topic=technology#events-heading');
+  render(<App />);
+
+  fireEvent.click(screen.getAllByRole('link', { name: 'Login' })[0]);
+  fireEvent.change(await screen.findByLabelText('Email address'), { target: { value: 'attendee@eventsphere.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Attendee@123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+  expect(await screen.findByRole('heading', { name: 'Explore events' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/events');
+  expect(window.location.search).toBe('?topic=technology');
+  expect(window.location.hash).toBe('#events-heading');
+
+  const eventCard = (await screen.findByRole('heading', { name: 'Green Horizons Sustainability Expo' })).closest('article');
+  fireEvent.click(within(eventCard).getByRole('link', { name: /view event details/i }));
+  expect(await screen.findByRole('heading', { name: 'Green Horizons Sustainability Expo' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link', { name: /apply for ticket \/ get ticket/i }));
+  expect(await screen.findByRole('heading', { name: 'Make this event yours.' })).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '+1 555 123 4567' } });
+  fireEvent.click(screen.getByRole('button', { name: /review order/i }));
+  expect(await screen.findByRole('heading', { name: 'Order summary' })).toBeInTheDocument();
+  let savedBooking = JSON.parse(localStorage.getItem('eventsphere_bookings'))[0];
+  expect(savedBooking.status).toBe('Pending Payment');
+  expect(savedBooking.tickets).toBeUndefined();
+  expect(screen.getByText(/test only · no card details · no real charge/i)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /simulate demo payment/i }));
+  expect(await screen.findByRole('heading', { name: 'Your digital passes are ready.' })).toBeInTheDocument();
+  savedBooking = JSON.parse(localStorage.getItem('eventsphere_bookings'))[0];
+  expect(savedBooking).toMatchObject({
+    userId: 'u3',
+    eventId: 'e4',
+    eventTitle: 'Green Horizons Sustainability Expo',
+    status: 'Confirmed'
+  });
+  expect(savedBooking).toMatchObject({
+    paymentStatus: 'Demo payment verified — no charge',
+    isDemoPayment: true,
+    quantity: 1,
+    totalAmount: 25
+  });
+  expect(savedBooking.bookingReference).toMatch(/^ESB-/);
+  expect(savedBooking.tickets).toHaveLength(1);
+  expect(savedBooking.tickets[0].ticketId).toMatch(/^ES-/);
+
+  fireEvent.click(screen.getByRole('button', { name: "Open Alex Carter's profile menu" }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'My Tickets' }));
+  expect(await screen.findByRole('heading', { name: 'My Tickets' })).toBeInTheDocument();
+  expect(await screen.findByText(savedBooking.tickets[0].ticketId)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'View QR Code' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Download PDF Ticket' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Print Ticket' })).toBeInTheDocument();
+}, 15000);
+
+test('attendee registration authenticates and returns to the previous public page', async () => {
+  window.history.replaceState({}, '', '/events?topic=creative#events-heading');
+  render(<App />);
+
+  fireEvent.click(screen.getAllByRole('link', { name: 'Register' })[0]);
+  fireEvent.change(await screen.findByLabelText('Full name'), { target: { value: 'Jamie Rivera' } });
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'jamie@example.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Experiences123' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+  expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '000000' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/invalid or expired/i);
+  fireEvent.click(screen.getByRole('button', { name: 'Resend code' }));
+  expect(await screen.findByRole('status')).toHaveTextContent(/new verification code has been sent/i);
+  fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
+
+  expect(await screen.findByRole('heading', { name: 'Explore events' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/events');
+  expect(window.location.search).toBe('?topic=creative');
+  expect(window.location.hash).toBe('#events-heading');
+  expect(await screen.findByText('Welcome to EventSphere!')).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem('eventsphere_user'))).toMatchObject({
+    name: 'Jamie Rivera',
+    role: 'attendee'
+  });
+});
+
+test('attendee registration returns an unauthenticated visitor to the event booking form', async () => {
+  window.history.replaceState({}, '', '/events/e4/book');
+  render(<App />);
+
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/login');
+  expect(window.history.state?.usr?.from?.pathname).toBe('/events/e4/book');
+  fireEvent.click(screen.getByRole('link', { name: /create an account/i }));
+  expect(window.location.pathname).toBe('/register');
+  expect(window.history.state?.usr?.from?.pathname).toBe('/events/e4/book');
+  fireEvent.change(await screen.findByLabelText('Full name'), { target: { value: 'Riley Chen' } });
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'riley@example.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Experiences123' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+  expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
+
+  expect(await screen.findByText('Welcome to EventSphere!')).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/events/e4/book');
+  expect(await screen.findByRole('heading', { name: 'Make this event yours.' })).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem('eventsphere_user'))).toMatchObject({
+    name: 'Riley Chen',
+    role: 'attendee'
+  });
+}, 15000);
+
+test('booking API limits access to the signed-in attendee and their own records', async () => {
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'attendee-one',
+    name: 'Jamie Rivera',
+    email: 'jamie@example.com',
+    role: 'attendee'
+  }));
+  localStorage.setItem('eventsphere_bookings', JSON.stringify([
+    { id: 'booking-other', userId: 'attendee-two', eventId: 'e1', eventTitle: 'Private booking' }
+  ]));
+
+  await expect(bookingApi.list()).resolves.toMatchObject({ data: [] });
+
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'organizer-one',
+    name: 'Organizer',
+    email: 'organizer@example.com',
+    role: 'organizer'
+  }));
+  await expect(bookingApi.list()).rejects.toMatchObject({ status: 403 });
+});
+
+test('public ticket verification reveals status without attendee details', async () => {
+  const verificationToken = 'private-random-ticket-token';
+  localStorage.setItem('eventsphere_bookings', JSON.stringify([{
+    id: 'booking-public-check',
+    userId: 'private-attendee',
+    fullName: 'Private Attendee Name',
+    email: 'private@example.com',
+    eventTitle: 'Green Horizons Sustainability Expo',
+    status: 'Confirmed',
+    paymentStatus: 'Payment verified',
+    tickets: [{ ticketId: 'ES-TEST-123', verificationToken, checkedInAt: null }]
+  }]));
+  window.history.replaceState({}, '', `/verify-ticket/${verificationToken}`);
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'Ticket is valid' })).toBeInTheDocument();
+  expect(screen.getByText('Green Horizons Sustainability Expo')).toBeInTheDocument();
+  expect(screen.getByText('ES-TEST-123')).toBeInTheDocument();
+  expect(screen.queryByText('Private Attendee Name')).not.toBeInTheDocument();
+  expect(screen.queryByText('private@example.com')).not.toBeInTheDocument();
+});
+
+test('organizer sees paid ticket sales and checks in each pass once', async () => {
+  const verificationToken = 'organizer-ticket-verification-token';
+  localStorage.setItem('eventsphere_token', 'organizer-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'organizer-1',
+    name: 'Organizer',
+    email: 'organizer@example.com',
+    role: 'organizer'
+  }));
+  localStorage.setItem('eventsphere_bookings', JSON.stringify([{
+    id: 'organizer-booking',
+    userId: 'attendee-1',
+    fullName: 'Morgan Lee',
+    email: 'morgan@example.com',
+    eventId: 'e4',
+    eventTitle: 'Green Horizons Sustainability Expo',
+    ticketType: 'General Admission',
+    quantity: 1,
+    status: 'Confirmed',
+    paymentStatus: 'Demo payment verified — no charge',
+    isDemoPayment: true,
+    bookedAt: '2026-12-01T10:00:00.000Z',
+    tickets: [{ ticketId: 'ES-ORGANIZER-1', verificationToken, checkedInAt: null }]
+  }]));
+  window.history.replaceState({}, '', '/organizer/attendees');
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'Attendee management' })).toBeInTheDocument();
+  const attendeeRow = await screen.findByRole('row', { name: /Morgan Lee.*Green Horizons Sustainability Expo/i });
+  expect(within(attendeeRow).getByText('Demo payment verified — no charge')).toBeInTheDocument();
+  fireEvent.click(within(attendeeRow).getByRole('button', { name: 'Check in Morgan Lee' }));
+  await waitFor(() => expect(within(screen.getByRole('row', { name: /Morgan Lee.*Green Horizons Sustainability Expo/i })).getByText('Checked in')).toBeInTheDocument(), { timeout: 5000 });
+}, 15000);
+
+test('opens the organizer profile details from the sidebar profile button', async () => {
+  render(<App />);
+  fireEvent.click(screen.getAllByRole('link', { name: 'Login' })[0]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+
+  fireEvent.click(await screen.findByRole('button', { name: "Open Olivia Martin's profile" }));
+  expect(await screen.findByRole('heading', { name: 'My profile' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Full name')).toHaveValue('Olivia Martin');
+  expect(screen.getByLabelText('Email address')).toHaveValue('organizer@eventsphere.com');
+  expect(screen.getByText('Account type')).toBeInTheDocument();
+  expect(screen.getAllByText('Organizer')).toHaveLength(2);
+
+  fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Olivia Rivera' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('eventsphere_user')).name).toBe('Olivia Rivera'));
+});
+
+test('uploads, previews and saves a valid exhibitor company logo', async () => {
+  localStorage.setItem('eventsphere_token', 'test-session-token');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'exhibitor-test',
+    name: 'Nova Exhibitions',
+    email: 'nova@example.com',
+    role: 'exhibitor',
+    company: 'Nova Exhibitions'
+  }));
+  window.history.replaceState({}, '', '/exhibitor/profile');
+  render(<App />);
+
+  const fileInput = screen.getByLabelText('Company logo image');
+  const invalidFile = new File(['not an image'], 'logo.svg', { type: 'image/svg+xml' });
+  fireEvent.change(fileInput, { target: { files: [invalidFile] } });
+  expect(screen.getByRole('alert')).toHaveTextContent(/choose a png, jpg or webp image/i);
+
+  const validFile = new File(['logo image data'], 'logo.png', { type: 'image/png' });
+  fireEvent.change(fileInput, { target: { files: [validFile] } });
+  const preview = await screen.findByRole('img', { name: 'Logo for Nova Exhibitions' });
+  expect(preview.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('eventsphere_user')).logo).toMatch(/^data:image\/png;base64,/));
+});
+
+test('publishes an in-app announcement from the organizer updates page', async () => {
+  localStorage.setItem('eventsphere_token', 'test-session-token');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'organizer-test',
+    name: 'Olivia Martin',
+    email: 'organizer@example.com',
+    role: 'organizer'
+  }));
+  window.history.replaceState({}, '', '/organizer/communications');
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'Event updates & announcements' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Announcement title'), { target: { value: 'Updated event agenda' } });
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'The keynote room has changed to Main Hall.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
+
+  expect(await screen.findByText('Updated event agenda')).toBeInTheDocument();
+  expect(screen.getByText('The keynote room has changed to Main Hall.')).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem('eventsphere_notifications'))[0]).toMatchObject({
+    title: 'Updated event agenda',
+    type: 'Announcement'
+  });
+});
+
+test.each([
+  ['attendee', '/attendee'],
+  ['exhibitor', '/exhibitor'],
+  ['organizer', '/organizer']
+])('logs out a %s to the home page', async (role, path) => {
+  localStorage.setItem('eventsphere_token', 'test-session-token');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: `${role}-test`,
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role
+  }));
+  window.history.replaceState({}, '', path);
+  render(<App />);
+
+  expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+
+  expect(await screen.findByRole('heading', { name: /every event/i })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/');
+  expect(localStorage.getItem('eventsphere_token')).toBeNull();
+  expect(localStorage.getItem('eventsphere_user')).toBeNull();
+});
+
+test('clears local session and reports failure when server logout is unavailable', async () => {
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'attendee-test',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  }));
+  jest.spyOn(authApi, 'logout').mockRejectedValueOnce(new Error('Server unavailable'));
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: "Open Alex Carter's profile menu" }));
+  fireEvent.click(screen.getByRole('menuitem', { name: /logout/i }));
+
+  expect(await screen.findByText(/server could not complete logout: server unavailable/i)).toBeInTheDocument();
+  expect(localStorage.getItem('eventsphere_token')).toBeNull();
+  expect(localStorage.getItem('eventsphere_user')).toBeNull();
+});
+
+test('logs an attendee out from all devices through the profile menu', async () => {
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'attendee-test',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  }));
+  const logoutAll = jest.spyOn(authApi, 'logoutAll');
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: "Open Alex Carter's profile menu" }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Log out all devices' }));
+
+  expect(logoutAll).toHaveBeenCalledWith('attendee-session');
+  expect(await screen.findByRole('heading', { name: /every event/i })).toBeInTheDocument();
+  expect(localStorage.getItem('eventsphere_token')).toBeNull();
+  expect(localStorage.getItem('eventsphere_user')).toBeNull();
+});
+
+test('public registration defaults to attendee and only offers public account types', async () => {
+  window.history.replaceState({}, '', '/register?role=organizer');
+  render(<App />);
+
+  expect(await screen.findByText(/create an attendee or exhibitor account/i)).toBeInTheDocument();
+  expect(screen.getByRole('combobox', { name: 'Account type' })).toHaveValue('attendee');
+  expect(screen.getByRole('option', { name: 'Attendee' })).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: 'Exhibitor' })).toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: 'Organizer' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: 'Admin' })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Company name')).not.toBeInTheDocument();
+});
+
+test('allows an exhibitor to create an account with their company name', async () => {
+  window.history.replaceState({}, '', '/register?role=exhibitor');
+  render(<App />);
+
+  expect(await screen.findByRole('combobox', { name: 'Account type' })).toHaveValue('exhibitor');
+  fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Taylor Morgan' } });
+  fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Northstar Events' } });
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'taylor@example.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Experiences123' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+  expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
+
+  expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/exhibitor');
+  expect(JSON.parse(localStorage.getItem('eventsphere_user'))).toMatchObject({
+    name: 'Taylor Morgan',
+    role: 'exhibitor',
+    company: 'Northstar Events'
+  });
+});
+
+test('opens the attendee workspace from the legacy attendee dashboard route', async () => {
+  window.history.replaceState({}, '', '/attendee');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'a1',
+    name: 'Alex Attendee',
+    email: 'attendee@eventsphere.com',
+    role: 'attendee'
+  }));
+  localStorage.setItem('eventsphere_token', 'demo-attendee-token');
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: /welcome back/i })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/attendee');
+});
+
+test('redirects a signed-out visitor away from the organizer dashboard', async () => {
+  window.history.replaceState({}, '', '/organizer');
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+});
+
+test('migrates a legacy admin session to the organizer workspace', async () => {
+  localStorage.setItem('eventsphere_token', 'legacy-admin-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'legacy-admin',
+    name: 'Olivia Martin',
+    email: 'admin@eventsphere.com',
+    role: 'admin'
+  }));
+  window.history.replaceState({}, '', '/admin/booths');
+  render(<App />);
+
+  expect(await screen.findByText('Organizer workspace')).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/organizer');
+  expect(JSON.parse(localStorage.getItem('eventsphere_user')).role).toBe('organizer');
 });

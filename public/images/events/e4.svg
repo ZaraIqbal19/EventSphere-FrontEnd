@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" role="img" aria-label="Green Horizons Sustainability Expo event artwork">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#113c37"/><stop offset="1" stop-color="#168675"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#a8e8ad" stop-opacity=".32"/><stop offset="1" stop-color="#a8e8ad" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M38 0H0V38" fill="none" stroke="#fff" stroke-opacity=".11" stroke-width="1"/></pattern>
+  </defs>
+  <rect width="760" height="440" fill="url(#bg)"/>
+  <rect width="760" height="440" fill="url(#grid)"/>
+  <circle cx="540" cy="210" r="230" fill="url(#glow)"/>
+  <circle cx="550" cy="214" r="145" fill="none" stroke="#a8e8ad" stroke-opacity=".15" stroke-width="2"/>
+  <circle cx="550" cy="214" r="112" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="1"/>
+  <path d="M0 366C146 306 245 413 384 356s249-54 376 2v82H0Z" fill="#071525" fill-opacity=".16"/>
+  <g transform="translate(455 105)" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".95"><path d="M83 158C26 139 22 70 42 34c55 4 97 38 84 91-8 31-28 47-43 56M47 67c17 30 39 55 77 82M106 87c2-29 31-49 61-47 1 31-17 53-49 56"/></g>
+  <g fill="#a8e8ad" opacity=".9"><circle cx="638" cy="76" r="5"/><circle cx="671" cy="100" r="3"/><circle cx="430" cy="330" r="4"/></g>
+  <path d="M60 348h112" stroke="#a8e8ad" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+  <text x="60" y="382" fill="#fff" fill-opacity=".82" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="3">SUSTAINABILITY</text>
+</svg>

@@ -1,4 +1,60 @@
-# Getting Started with Create React App
+# EventSphere Management System
+
+EventSphere is a complete React frontend for organizers, exhibitors and attendees.
+
+## Demo accounts
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Organizer | organizer@eventsphere.com | Organizer@123 |
+| Exhibitor | exhibitor@eventsphere.com | Exhibitor@123 |
+| Attendee | attendee@eventsphere.com | Attendee@123 |
+
+The organizer dashboard includes event management, attendee search and check-in, floor and booth management, exhibitor approvals, agenda management, analytics, in-app announcements, notifications and feedback. Organizers can manage floors and booths; approved exhibitors can book available booths through the clearly labelled demo payment flow. Announcements are saved to the local demo notification feed; they do not send email or SMS.
+
+Attendees stay on the public event-discovery site after login or registration. Authentication returns them to the page they came from, and the public navigation provides attendee profile, bookings, tickets and logout links. Events now have a detail page and a protected attendee ticket application with attendee details, configurable ticket prices/capacities, a pending-payment order summary, and a development-only simulated checkout. A ticket/pass is issued only after the demo payment step is accepted; each pass has a unique ticket ID and random verification token, with PDF download, QR display, print, and public privacy-preserving verification. Organizers can view sales and capacities, review payment status, and check in each ticket once.
+
+Attendees can also open **My Registrations** to search and filter event registrations, review attendee and payment details, and reuse the existing digital ticket tools. The built-in Alex demo account gets clearly labeled preview-only sample registrations when it has no saved bookings; these samples do not create bookings, payments, or tickets.
+
+This repository contains only the React frontend and is not connected to an Express/MongoDB backend, database, or payment provider. All app services use the local mock API and demo data; changes are stored in the browser's localStorage. Demo prices, demo payments, and demo passes are not real transactions and are not valid for real-world entry. Simulated payment is disabled in production builds. Do not deploy the mock API for real customers.
+
+## Mock API
+
+The application uses `src/api` service modules backed by `src/mock-data` and `src/api/mockApi.js`. Mock API CRUD changes persist in localStorage. Floor and booth management starts with local sample data. The frontend does not send requests to a backend.
+
+### Exhibitor booth demo payments
+
+An exhibitor must have an approved exhibitor application to start a booth booking. The booking flow stores a pending demo payment and temporarily reserves the booth. In the demo checkout, choose Credit Card (Demo), Debit Card (Demo), or Bank Transfer (Demo), then select a simulated success or failure. Success confirms the booking and marks the booth Booked; failure releases it. Exhibitors can review their transaction history and download a clearly labelled demo receipt from **Payment History**. No card/bank credentials are requested, no payment service is contacted, and no money moves. These records are browser-local mock data, not database records.
+
+### Ticket payments
+
+Run `npm start` to exercise the clearly labelled **EventSphere Demo Checkout**. It does not collect card details or charge money. Demo payment confirmation is disabled in production builds.
+
+Test the local demo with `npm start`, sign in as `attendee@eventsphere.com` / `Attendee@123`, open a future published event, apply for a ticket, and use **Simulate demo payment**. Confirm that the booking is pending before that action, then check **My Tickets**, download/print the PDF, scan/view its QR, and sign in as an organizer to check in a ticket. Run `npm test -- --watchAll=false --runInBand` for the automated flow and API tests. Live payment processing is not supported by this frontend.
+
+The public Explore Events page includes 20 additional published 2027 demo events across 11 categories. Existing saved event catalogs are migrated once to include the new seeds while preserving organizer edits and custom events.
+
+The floating EventSphere AI assistant uses a local demo knowledge adapter (`src/api/chatbotApi.js`) to answer common event, schedule, booth and exhibitor questions. It is clearly identified as AI and does not impersonate a person. The light/dark theme toggle is available throughout the site and remembers the selected theme.
+
+Exhibitor conversion is available only to an authenticated attendee in the frontend and mock API adapter. The mock adapter checks the session token, attendee role, account ID, and email. Attendee booking reads and writes are scoped to the signed-in attendee; the demo organizer endpoint exposes demo bookings to the organizer role across the mock event catalog. Legacy Admin sessions are migrated to Organizer. This is demo authorization only and must not be used for real customer accounts.
+
+Public registration offers attendee accounts by default and an optional exhibitor account; organizer accounts cannot be self-registered.
+
+## Folder structure
+
+- `src/pages` - public, authentication and role dashboards
+- `src/components` - shared layout and UI components
+- `src/context` - authentication state
+- `src/api` - local mock API service layer
+- `src/mock-data` - demo users and domain data
+- `src/routes` - protected role routes
+
+## Run
+
+```bash
+npm install
+npm start
+```
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" role="img" aria-label="World Music and Culture Festival event artwork">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#432650"/><stop offset="1" stop-color="#87438b"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#f0a9d8" stop-opacity=".32"/><stop offset="1" stop-color="#f0a9d8" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M38 0H0V38" fill="none" stroke="#fff" stroke-opacity=".11" stroke-width="1"/></pattern>
+  </defs>
+  <rect width="760" height="440" fill="url(#bg)"/>
+  <rect width="760" height="440" fill="url(#grid)"/>
+  <circle cx="612" cy="210" r="230" fill="url(#glow)"/>
+  <circle cx="478" cy="214" r="145" fill="none" stroke="#f0a9d8" stroke-opacity=".15" stroke-width="2"/>
+  <circle cx="478" cy="214" r="112" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="1"/>
+  <path d="M0 366C146 306 245 413 384 356s249-54 376 2v82H0Z" fill="#071525" fill-opacity=".16"/>
+  <g transform="translate(455 105)" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".95"><path d="M111 34v91a23 23 0 1 1-17-22V59l55-13v62a23 23 0 1 1-17-22V34Z"/><path d="M28 66c12-11 24-11 36 0m-36 19c12-11 24-11 36 0"/></g>
+  <g fill="#f0a9d8" opacity=".9"><circle cx="566" cy="76" r="5"/><circle cx="599" cy="100" r="3"/><circle cx="502" cy="330" r="4"/></g>
+  <path d="M60 348h112" stroke="#f0a9d8" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+  <text x="60" y="382" fill="#fff" fill-opacity=".82" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="3">ARTS &amp; CULTURE</text>
+</svg>

@@ -3,3 +3,8 @@
 // expect(element).toHaveTextContent(/react/i)
 // learn more: https://github.com/testing-library/jest-dom
 import '@testing-library/jest-dom';
+
+if (!globalThis.crypto?.getRandomValues) {
+  const { webcrypto } = require('crypto');
+  Object.defineProperty(globalThis, 'crypto', { configurable: true, value: webcrypto });
+}
