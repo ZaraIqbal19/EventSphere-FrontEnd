@@ -50,26 +50,30 @@ async function createTicketPdf(booking, ticket, imageUrl) {
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(9);
   pdf.text(`Ticket type  ${booking.ticketType}`, 14, 91);
-  pdf.text(`Date / time  ${booking.eventDate || 'To be announced'} · ${booking.eventTime || 'Time to be announced'}`, 14, 99, { maxWidth: 92 });
-  pdf.text(`Venue  ${booking.eventLocation || 'To be announced'}`, 14, 110, { maxWidth: 92 });
-  pdf.text(`Booking reference  ${booking.bookingReference}`, 14, 123);
-  pdf.text(`Ticket ID  ${ticket.ticketId}`, 14, 131);
+  pdf.text(`Quantity  ${booking.quantity || 1} · Price each  ${booking.currency || 'PKR'} ${Number(booking.pricePerTicket || 0).toLocaleString()}`, 14, 99, { maxWidth: 92 });
+  pdf.text(`Total  ${booking.currency || 'PKR'} ${Number(booking.totalAmount || 0).toLocaleString()}`, 14, 107);
+  pdf.text(`Date / time  ${booking.eventDate || 'To be announced'} · ${booking.eventTime || 'Time to be announced'}`, 14, 115, { maxWidth: 92 });
+  pdf.text(`Venue  ${booking.eventLocation || 'To be announced'}`, 14, 126, { maxWidth: 92 });
+  pdf.text(`Booking reference  ${booking.bookingReference}`, 14, 137);
+  pdf.text(`Ticket ID  ${ticket.ticketId}`, 14, 145);
   pdf.addImage(qrData, 'PNG', pageWidth - 48, 69, 34, 34);
   pdf.setFontSize(8);
   pdf.text('Scan to verify ticket', pageWidth - 50, 108, { maxWidth: 38, align: 'center' });
 
   pdf.setDrawColor(225, 228, 235);
-  pdf.line(14, 137, pageWidth - 14, 137);
+  pdf.line(14, 151, pageWidth - 14, 151);
   pdf.setFontSize(8);
   pdf.setTextColor(88, 98, 116);
-  pdf.text(`Booking status: ${booking.isDemoPayment ? 'Confirmed (demo)' : booking.status}`, 14, 145);
-  pdf.text(`Payment status: ${booking.paymentStatus}`, 14, 151, { maxWidth: pageWidth - 28 });
+  pdf.text(`Booking status: ${booking.isDemoPayment ? 'Confirmed (demo)' : booking.status}`, 14, 159);
+  pdf.text(`Payment status: ${booking.paymentStatus}`, 14, 165, { maxWidth: pageWidth - 28 });
+  pdf.text(`Payment method: ${booking.paymentMethod || 'Not recorded'}`, 14, 171, { maxWidth: pageWidth - 28 });
+  if (booking.transactionId) pdf.text(`Transaction ID: ${booking.transactionId}`, 14, 177, { maxWidth: pageWidth - 28 });
   if (booking.isDemoPayment) {
     pdf.setTextColor(151, 92, 0);
-    pdf.text('DEMO PASS · NO REAL PAYMENT · NOT VALID FOR REAL-WORLD ENTRY', 14, 159, { maxWidth: pageWidth - 28 });
+    pdf.text('DEMO PASS · NO REAL PAYMENT · NOT VALID FOR REAL-WORLD ENTRY', 14, 185, { maxWidth: pageWidth - 28 });
   } else {
     pdf.setTextColor(40, 100, 79);
-    pdf.text('PAYMENT VERIFIED', 14, 159);
+    pdf.text('PAYMENT VERIFIED', 14, 185);
   }
 
   return pdf;

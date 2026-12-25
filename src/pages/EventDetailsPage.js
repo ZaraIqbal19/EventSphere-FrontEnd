@@ -66,17 +66,17 @@ export default function EventDetailsPage() {
     if (eventIsPast || event.status?.toLowerCase() !== 'published') {
       return <button className="btn btn-dark" type="button" disabled>Registration closed</button>;
     }
-    if (isRealAttendee) {
-      return (
-        <button className="btn btn-dark" type="button" onClick={toggleRegistration} disabled={saving}>
-          {saving ? 'Please wait…' : event.registered ? 'Cancel registration' : 'Register'}
-        </button>
-      );
-    }
     return (
-      <Link className="btn btn-dark" to={`/events/${event.id}/book`}>
-        Apply for Ticket / Get Ticket <FiArrowRight />
-      </Link>
+      <>
+        <Link className="btn btn-dark" to={`/events/${event.id}/book`}>
+          {isRealAttendee ? 'Register Now' : 'Apply for Ticket / Get Ticket'} <FiArrowRight />
+        </Link>
+        {isRealAttendee && (
+          <button className="btn btn-outline-dark" type="button" onClick={toggleRegistration} disabled={saving}>
+            {saving ? 'Please wait…' : event.registered ? 'Cancel expo registration' : 'Register for expo'}
+          </button>
+        )}
+      </>
     );
   };
 
@@ -107,8 +107,8 @@ export default function EventDetailsPage() {
                 </div>
                 <div className="event-detail-cta">
                   {renderButton()}
-                  {!isRealAttendee && lowestPrice !== null && !eventIsPast && (
-                    <span>Sample tickets from {formatMoney(lowestPrice, event.currency || 'USD')} · demo checkout only</span>
+                  {lowestPrice !== null && !eventIsPast && (
+                    <span>Sample tickets from {formatMoney(lowestPrice, 'PKR')} · demo checkout only</span>
                   )}
                 </div>
               </div>
@@ -119,20 +119,18 @@ export default function EventDetailsPage() {
                 <h2>Everything you need to know</h2>
                 <p>{event.description}</p>
               </div>
-              {!isRealAttendee && (
-                <aside>
-                  <span>Ticket options</span>
-                  {ticketTypes.length
-                    ? ticketTypes.map(ticket => (
-                      <div className="event-ticket-option" key={ticket.id}>
-                        <strong>{ticket.name}</strong>
-                        <span>{formatMoney(ticket.price, event.currency || 'USD')}</span>
-                      </div>
-                    ))
-                    : <p>No tickets are available for this event.</p>}
-                  <small>Demo prices are samples. No real payment is taken in this project.</small>
-                </aside>
-              )}
+              <aside>
+                <span>Ticket options</span>
+                {ticketTypes.length
+                  ? ticketTypes.map(ticket => (
+                    <div className="event-ticket-option" key={ticket.id}>
+                      <strong>{ticket.name}</strong>
+                      <span>{formatMoney(ticket.price, 'PKR')}</span>
+                    </div>
+                  ))
+                  : <p>No tickets are available for this event.</p>}
+                <small>Demo prices are samples. No real payment is taken in this project.</small>
+              </aside>
             </section>
           </>
         )}

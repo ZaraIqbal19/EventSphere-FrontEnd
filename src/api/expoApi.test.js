@@ -103,6 +103,45 @@ test('uses organizer detail, create, publish, update, and delete endpoints', asy
   expect(deletion.data.archived).toBe(false);
 });
 
+test('saves organizer-configured PKR ticket prices and capacities to the API', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({ Expo: expo }));
+  const ticketTypes = [
+    { id: 'general-admission', name: 'General', price: 1000, capacity: 5000, available: true },
+    { id: 'standard', name: 'Standard', price: 2000, capacity: 2500, available: true },
+    { id: 'vip', name: 'VIP', price: 5000, capacity: 500, available: true },
+    { id: 'premium', name: 'Premium', price: 8000, capacity: 250, available: true }
+  ];
+
+  await expoApi.createManaged({
+    title: expo.title,
+    theme: expo.theme,
+    location: expo.location,
+    description: expo.description,
+    date: '2027-03-15',
+    endDate: '2027-03-15',
+    ticketPrice: 1000,
+    ticketCapacity: 5000,
+    standardTicketPrice: 2000,
+    standardTicketCapacity: 2500,
+    vipTicketPrice: 5000,
+    vipTicketCapacity: 500,
+    premiumTicketPrice: 8000,
+    premiumTicketCapacity: 250,
+    ticketTypes,
+    currency: 'PKR'
+  });
+
+  const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+  expect(body).toMatchObject({
+    currency: 'PKR',
+    ticketPrice: 1000,
+    standardTicketPrice: 2000,
+    vipTicketPrice: 5000,
+    premiumTicketPrice: 8000,
+    ticketTypes
+  });
+});
+
 test('loads attendee expos from the attendee list endpoint', async () => {
   localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({

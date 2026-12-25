@@ -284,7 +284,9 @@ test('create expo form disables past dates, requires end date after start, and u
   expect(within(screen.getByLabelText('Status')).getAllByRole('option').map(option => option.textContent))
     .toEqual(['Planning', 'Published']);
   expect(screen.getByLabelText('General admission price (PKR)')).toBeInTheDocument();
+  expect(screen.getByLabelText('Standard price (PKR)')).toBeInTheDocument();
   expect(screen.getByLabelText('VIP price (PKR)')).toBeInTheDocument();
+  expect(screen.getByLabelText('Premium price (PKR)')).toBeInTheDocument();
 });
 
 test('validates event dates, status, PKR prices and ticket capacity before saving', () => {
@@ -298,8 +300,12 @@ test('validates event dates, status, PKR prices and ticket capacity before savin
     status: 'Planning',
     ticketPrice: '2500',
     ticketCapacity: '100',
+    standardTicketPrice: '3500',
+    standardTicketCapacity: '50',
     vipTicketPrice: '5000',
-    vipTicketCapacity: '20'
+    vipTicketCapacity: '20',
+    premiumTicketPrice: '8000',
+    premiumTicketCapacity: '10'
   };
 
   expect(validateExpoForm({ ...validForm, date: '2026-12-24' }, '2026-12-25'))
@@ -361,7 +367,13 @@ test('publishing a newly created expo uses the publish API and submits PKR ticke
       status: 'Published',
       currency: 'PKR',
       ticketPrice: 2500,
-      vipTicketPrice: 5000
+      standardTicketPrice: 2000,
+      vipTicketPrice: 5000,
+      premiumTicketPrice: 8000,
+      ticketTypes: expect.arrayContaining([
+        expect.objectContaining({ id: 'standard', name: 'Standard' }),
+        expect.objectContaining({ id: 'premium', name: 'Premium' })
+      ])
     }));
     expect(expoApi.publishManaged).toHaveBeenCalledWith('new-expo');
   });

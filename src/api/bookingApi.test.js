@@ -1,0 +1,90 @@
+import { bookingApi } from './bookingApi';
+
+const response = body => ({ ok: true, json: async () => body });
+
+beforeEach(() => {
+  localStorage.setItem('eventsphere_token', 'attendee-token');
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  localStorage.removeItem('eventsphere_token');
+});
+
+test('loads PKR ticket availability from the attendee API', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
+    currency: 'PKR',
+    ticketTypes: [{
+      ticketTypeId: 'standard',
+      name: 'Standard',
+      price: 2000,
+      capacity: 100,
+      available: 8
+    }]
+  }));
+
+  await expect(bookingApi.getAvailability('65f0123456789abcdef01234')).resolves.toEqual({
+    data: [{
+      ticketTypeId: 'standard',
+      name: 'Standard',
+      price: 2000,
+      capacity: 100,
+      available: 8
+    }]
+  });
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/attendee/ticket-availability/65f0123456789abcdef01234',
+    expect.objectContaining({
+      method: 'GET',
+      headers: expect.objectContaining({ Authorization: 'Bearer attendee-token' })
+    })
+  );
+});
+
+test('creates bookings and records a selected simulated payment through the API', async () => {
+  const booking = {
+    id: 'booking-1',
+    status: 'Pending Payment',
+    currency: 'PKR',
+    totalAmount: 4000,
+    tickets: []
+  };
+  const confirmed = {
+    ...booking,
+    status: 'Confirmed',
+    paymentStatus: 'Paid',
+    paymentMethod: 'EasyPaisa (Demo)',
+    transactionId: 'ESD-123',
+    tickets: [{ ticketId: 'ES-123', verificationToken: 'random' }]
+  };
+  const fetchMock = jest.spyOn(global, 'fetch')
+    .mockResolvedValueOnce(response({ Booking: booking }))
+    .mockResolvedValueOnce(response({ Booking: confirmed }));
+
+  await expect(bookingApi.create({
+    eventId: '65f0123456789abcdef01234',
+    fullName: 'Jamie Rivera',
+    email: 'jamie@example.com',
+    phone: '+92 300 1234567',
+    ticketTypeId: 'standard',
+    quantity: 2
+  })).resolves.toEqual({ data: booking });
+  await expect(bookingApi.createDemoPayment('booking-1', { method: 'easypaisa' }))
+    .resolves.toEqual({ data: confirmed });
+
+  expect(fetchMock.mock.calls[0]).toEqual([
+    'https://event-sphere-backend-mauve.vercel.app/attendee/ticket-bookings',
+    expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({ Authorization: 'Bearer attendee-token' })
+    })
+  ]);
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+    ticketTypeId: 'standard',
+    quantity: 2
+  });
+  expect(fetchMock.mock.calls[1][0]).toBe(
+    'https://event-sphere-backend-mauve.vercel.app/attendee/ticket-bookings/booking-1/demo-payment'
+  );
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ method: 'easypaisa' });
+});

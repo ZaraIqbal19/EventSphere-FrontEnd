@@ -10,6 +10,7 @@ import PublicFooter from '../../components/common/PublicFooter';
 import PublicNav from '../../components/common/PublicNav';
 import { useAuth } from '../../context/AuthContext';
 import { attendeeApi } from '../../api/attendeeApi';
+import { formatMoney } from '../../utils/eventTickets';
 
 const sections = ['profile', 'bookings', 'tickets'];
 
@@ -280,15 +281,18 @@ export default function AttendeeAccountPage() {
                       <p><FiCalendar /> {formatDate(booking.eventDate)} · {booking.eventTime || 'Time to be announced'}</p>
                       <p><FiMapPin /> {booking.eventLocation || 'Location to be announced'}</p>
                       <p>{booking.ticketType || 'Ticket'} · {booking.quantity || 1} {Number(booking.quantity) === 1 ? 'ticket' : 'tickets'}</p>
+                      {activeSection === 'tickets' && <p>Total paid: {formatMoney(booking.totalAmount, booking.currency || 'PKR')}</p>}
                     </div>
                   </div>
                   <div className="account-booking-meta">
                     {booking.bookingReference && <strong className="ticket-code">{booking.bookingReference}</strong>}
                     <span className={`account-booking-status ${displayStatus.toLowerCase().includes('cancelled') ? 'cancelled' : ''}`}>{displayStatus}</span>
                     <small>Payment: {booking.paymentStatus || 'Not recorded'}</small>
+                    {activeSection === 'tickets' && booking.paymentMethod && <small>Payment method: {booking.paymentMethod}</small>}
+                    {activeSection === 'tickets' && booking.transactionId && <small>Transaction ID: {booking.transactionId}</small>}
                     <small>Booked {formatDate(booking.bookedAt)}</small>
                     {activeSection === 'bookings' && booking.status === 'Pending Payment' && (
-                      <Link className="btn btn-outline-dark" to={`/events/${booking.eventId}/book`}>Continue checkout</Link>
+                      <Link className="btn btn-outline-dark" to={`/events/${booking.eventId}/book?bookingId=${encodeURIComponent(booking.id)}`}>Continue checkout</Link>
                     )}
                   </div>
                   {activeSection === 'tickets' && (

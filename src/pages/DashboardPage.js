@@ -94,11 +94,11 @@ export const validateExpoForm = (form, today, existingExpo = null) => {
 
   if (isEditing) return '';
 
-  const prices = [form.ticketPrice, form.vipTicketPrice];
+  const prices = [form.ticketPrice, form.standardTicketPrice, form.vipTicketPrice, form.premiumTicketPrice];
   if (prices.some(price => price === '' || !Number.isFinite(Number(price)) || Number(price) < 0)) {
     return 'Enter valid ticket prices in PKR.';
   }
-  const capacities = [form.ticketCapacity, form.vipTicketCapacity];
+  const capacities = [form.ticketCapacity, form.standardTicketCapacity, form.vipTicketCapacity, form.premiumTicketCapacity];
   if (capacities.some(capacity => !Number.isInteger(Number(capacity)) || Number(capacity) < 1)) {
     return 'Ticket capacity must be a whole number greater than zero.';
   }
@@ -367,7 +367,7 @@ function Expos({ role, notify }) {
   const [status,setStatus]=useState('All statuses');
   const [editing,setEditing]=useState(null); const [remove,setRemove]=useState(null);
   const [saving,setSaving]=useState(false);
-  const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',ticketPrice:'',ticketCapacity:5000,vipTicketPrice:'',vipTicketCapacity:500};
+  const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',ticketPrice:1000,ticketCapacity:5000,standardTicketPrice:2000,standardTicketCapacity:2500,vipTicketPrice:5000,vipTicketCapacity:500,premiumTicketPrice:8000,premiumTicketCapacity:250};
   const [form,setForm]=useState(empty);
   const today = toDateInputValue(new Date());
   const endDateMin = form.date && form.date > today ? form.date : today;
@@ -434,8 +434,12 @@ function Expos({ role, notify }) {
         : selectedStatus === 'completed' ? 'Completed' : 'Planning',
       ticketPrice:selected.ticketPrice ?? tickets.find(ticket=>ticket.id==='general-admission')?.price ?? empty.ticketPrice,
       ticketCapacity:selected.ticketCapacity ?? tickets.find(ticket=>ticket.id==='general-admission')?.capacity ?? empty.ticketCapacity,
+      standardTicketPrice:selected.standardTicketPrice ?? tickets.find(ticket=>ticket.id==='standard')?.price ?? empty.standardTicketPrice,
+      standardTicketCapacity:selected.standardTicketCapacity ?? tickets.find(ticket=>ticket.id==='standard')?.capacity ?? empty.standardTicketCapacity,
       vipTicketPrice:selected.vipTicketPrice ?? tickets.find(ticket=>ticket.id==='vip')?.price ?? empty.vipTicketPrice,
-      vipTicketCapacity:selected.vipTicketCapacity ?? tickets.find(ticket=>ticket.id==='vip')?.capacity ?? empty.vipTicketCapacity
+      vipTicketCapacity:selected.vipTicketCapacity ?? tickets.find(ticket=>ticket.id==='vip')?.capacity ?? empty.vipTicketCapacity,
+      premiumTicketPrice:selected.premiumTicketPrice ?? tickets.find(ticket=>ticket.id==='premium')?.price ?? empty.premiumTicketPrice,
+      premiumTicketCapacity:selected.premiumTicketCapacity ?? tickets.find(ticket=>ticket.id==='premium')?.capacity ?? empty.premiumTicketCapacity
     });
   };
   const save=async event=>{
@@ -450,11 +454,17 @@ function Expos({ role, notify }) {
     const ticketSettings={
       ticketPrice:Number(form.ticketPrice),
       ticketCapacity:Number(form.ticketCapacity),
+      standardTicketPrice:Number(form.standardTicketPrice),
+      standardTicketCapacity:Number(form.standardTicketCapacity),
       vipTicketPrice:Number(form.vipTicketPrice),
       vipTicketCapacity:Number(form.vipTicketCapacity),
+      premiumTicketPrice:Number(form.premiumTicketPrice),
+      premiumTicketCapacity:Number(form.premiumTicketCapacity),
       ticketTypes:[
-        {id:'general-admission',name:'General Admission',price:Number(form.ticketPrice),capacity:Number(form.ticketCapacity),available:true},
-        {id:'vip',name:'VIP',price:Number(form.vipTicketPrice),capacity:Number(form.vipTicketCapacity),available:true}
+        {id:'general-admission',name:'General',price:Number(form.ticketPrice),capacity:Number(form.ticketCapacity),available:true},
+        {id:'standard',name:'Standard',price:Number(form.standardTicketPrice),capacity:Number(form.standardTicketCapacity),available:true},
+        {id:'vip',name:'VIP',price:Number(form.vipTicketPrice),capacity:Number(form.vipTicketCapacity),available:true},
+        {id:'premium',name:'Premium',price:Number(form.premiumTicketPrice),capacity:Number(form.premiumTicketCapacity),available:true}
       ],
       currency:'PKR'
     };
@@ -465,6 +475,7 @@ function Expos({ role, notify }) {
           const shouldPublish = form.status === 'Published' && !isPublishedStatus(editing.status);
           await expoApi.updateManaged(editing.id, {
             ...form,
+            ...ticketSettings,
             attendees:editing.attendees||0,
             exhibitors:editing.exhibitors||0,
             ...(shouldPublish && { status: 'Planning' })
@@ -515,8 +526,12 @@ function Expos({ role, notify }) {
           <label>Status<select required value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="Planning">Planning</option><option value="Published">Published</option>{editing&&<option value="Completed">Completed</option>}</select></label>
           <label>General admission price (PKR)<input type="number" min="0" step="0.01" required={!editing} value={form.ticketPrice} onChange={e=>setForm({...form,ticketPrice:e.target.value})}/></label>
           <label>General admission capacity<input type="number" min="1" step="1" required={!editing} value={form.ticketCapacity} onChange={e=>setForm({...form,ticketCapacity:e.target.value})}/></label>
+          <label>Standard price (PKR)<input type="number" min="0" step="0.01" required={!editing} value={form.standardTicketPrice} onChange={e=>setForm({...form,standardTicketPrice:e.target.value})}/></label>
+          <label>Standard capacity<input type="number" min="1" step="1" required={!editing} value={form.standardTicketCapacity} onChange={e=>setForm({...form,standardTicketCapacity:e.target.value})}/></label>
           <label>VIP price (PKR)<input type="number" min="0" step="0.01" required={!editing} value={form.vipTicketPrice} onChange={e=>setForm({...form,vipTicketPrice:e.target.value})}/></label>
           <label>VIP capacity<input type="number" min="1" step="1" required={!editing} value={form.vipTicketCapacity} onChange={e=>setForm({...form,vipTicketCapacity:e.target.value})}/></label>
+          <label>Premium price (PKR)<input type="number" min="0" step="0.01" required={!editing} value={form.premiumTicketPrice} onChange={e=>setForm({...form,premiumTicketPrice:e.target.value})}/></label>
+          <label>Premium capacity<input type="number" min="1" step="1" required={!editing} value={form.premiumTicketCapacity} onChange={e=>setForm({...form,premiumTicketCapacity:e.target.value})}/></label>
           <label className="full">Description<textarea required value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
         </div>
         <div className="dialog-actions"><button type="button" className="btn btn-light" disabled={saving} onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save expo'}</button></div>
