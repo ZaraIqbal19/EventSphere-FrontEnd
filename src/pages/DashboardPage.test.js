@@ -5,6 +5,7 @@ import { exhibitorApi } from '../api/exhibitorApi';
 import { expoApi } from '../api/expoApi';
 import { notificationApi } from '../api/notificationApi';
 import { useAuth } from '../context/AuthContext';
+import { BoothFloorProvider } from '../context/BoothFloorContext';
 import { getDashboardModule, getOrganizerSummaryMetrics, validateExpoForm } from './DashboardPage';
 import DashboardPage from './DashboardPage';
 
@@ -109,6 +110,24 @@ test('loads dashboard on organizer entry and summary metrics on the overview', a
   const totalEventsCard = await screen.findByText('Total events');
   expect(within(totalEventsCard.closest('article')).getByText('2')).toBeInTheDocument();
   expect(await screen.findByRole('status')).toHaveTextContent('Organizer dashboard loaded.');
+});
+
+test('opens floor management from the organizer sidebar', async () => {
+  render(
+    <BoothFloorProvider>
+      <MemoryRouter
+        initialEntries={['/organizer']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <DashboardPage />
+      </MemoryRouter>
+    </BoothFloorProvider>
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: /Floors/ }));
+
+  expect(await screen.findByRole('heading', { name: 'Floor management' })).toBeInTheDocument();
+  expect(await screen.findByText('Ground Floor')).toBeInTheDocument();
 });
 
 test('create expo form disables past dates, requires end date after start, and uses PKR statuses', async () => {

@@ -11,17 +11,26 @@ export function BoothFloorProvider({ children }) {
   const isAdmin = ['organizer', 'admin'].includes(user?.role);
   const [floors, setFloors] = useState(initialFloors);
   const [booths, setBooths] = useState(initialBooths);
+  const [floorLoading, setFloorLoading] = useState(false);
+  const [floorError, setFloorError] = useState('');
 
   useEffect(() => {
     let active = true;
     if (process.env.NODE_ENV !== 'test') {
       if (isAdmin) {
         setFloors([]);
+        setFloorLoading(true);
+        setFloorError('');
         floorApi.list()
           .then(response => { if (active) setFloors(response.data); })
-          .catch(() => {});
+          .catch(error => {
+            if (active) setFloorError(error?.message || 'Floors could not be loaded.');
+          })
+          .finally(() => { if (active) setFloorLoading(false); });
       } else {
         setFloors(initialFloors);
+        setFloorLoading(false);
+        setFloorError('');
       }
       Promise.resolve(boothApi.getAll?.())
         .then(response => {
@@ -31,6 +40,19 @@ export function BoothFloorProvider({ children }) {
     }
     return () => { active = false; };
   }, [isAdmin]);
+
+  const reloadFloors = useCallback(async () => {
+    setFloorLoading(true);
+    setFloorError('');
+    try {
+      const response = await floorApi.list();
+      setFloors(response.data);
+    } catch (error) {
+      setFloorError(error?.message || 'Floors could not be loaded.');
+    } finally {
+      setFloorLoading(false);
+    }
+  }, []);
 
   const addFloor = async floor => {
     const { data: created } = await floorApi.create(floor);
@@ -91,7 +113,7 @@ export function BoothFloorProvider({ children }) {
   };
 
   return (
-    <BoothFloorContext.Provider value={{ floors, booths, addFloor, updateFloor, deleteFloor, addBooth, addBooths, updateBooth, removeBooth, setFloorBooths, reserveBooth }}>
+    <BoothFloorContext.Provider value={{ floors, booths, floorLoading, floorError, reloadFloors, addFloor, updateFloor, deleteFloor, addBooth, addBooths, updateBooth, removeBooth, setFloorBooths, reserveBooth }}>
       {children}
     </BoothFloorContext.Provider>
   );
