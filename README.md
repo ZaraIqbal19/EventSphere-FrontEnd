@@ -14,6 +14,8 @@ The organizer dashboard includes event management, attendee search and check-in,
 
 Organizer floor management is available at `/organizer/floors` and uses the authenticated `/organizer/create-floor`, `/organizer/get-floors`, `/organizer/get-floor/:id`, `/organizer/update-floor/:id`, and `/organizer/delete-floor/:id` endpoints. Floor creation submits only `floorName` and `description`; new floors start at 30 booths. The fetched floor list displays the API's floor name, description, maximum booth capacity, allocated booth count, the owning organizer's name, and creation/update times. Floors with booths cannot be deleted until those booths are removed.
 
+Organizer booth management uses authenticated `/organizer/create-booth/:floorId`, `/organizer/get-all-booths`, `/organizer/get-booths/:floorId`, `/organizer/get-booths/:floorId/:boothId`, `/organizer/update-booth/:floorId/:boothId`, and `/organizer/delete-booths/:floorId/:boothId` endpoints. Booth requests are limited to the signed-in organizer's floors, creation checks floor capacity, and new booths default to Available. Creation and updates send `boothNumber`, `size`, `price`, and optional trimmed `notes`; organizer status and exhibitor assignment controls are omitted because these endpoints do not support them. Bulk creation uses sequential create requests and reports any booths created before a failure.
+
 Attendees stay on the public event-discovery site after login or registration. Authentication returns them to the page they came from, and the public navigation provides attendee profile, bookings, tickets and logout links. Events now have a detail page and a protected attendee ticket application with attendee details, configurable ticket prices/capacities, a pending-payment order summary, and a development-only simulated checkout. A ticket/pass is issued only after the demo payment step is accepted; each pass has a unique ticket ID and random verification token, with PDF download, QR display, print, and public privacy-preserving verification. Organizers can view sales and capacities, review payment status, and check in each ticket once.
 
 Attendees can also open **My Registrations** to search and filter event registrations, review attendee and payment details, and reuse the existing digital ticket tools. The built-in Alex demo account gets clearly labeled preview-only sample registrations when it has no saved bookings; these samples do not create bookings, payments, or tickets.
@@ -24,7 +26,7 @@ Attendee event discovery uses `GET /attendee/expos` for the event list, `GET /at
 
 ## Mock API
 
-Most domain service modules use `src/mock-data` and `src/api/mockApi.js`; mock CRUD changes persist in localStorage and floor and booth management starts with local sample data. Authentication and account actions are separate and use the backend URL configured by `REACT_APP_API_URL`.
+Most domain service modules use `src/mock-data` and `src/api/mockApi.js`; mock CRUD changes persist in localStorage. Organizer floor and booth management uses the authenticated backend, while exhibitor booth demo bookings continue to use local sample data. Authentication and account actions are separate and use the backend URL configured by `REACT_APP_API_URL`.
 
 ### Exhibitor booth demo payments
 

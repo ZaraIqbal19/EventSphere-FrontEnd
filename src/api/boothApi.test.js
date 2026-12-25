@@ -1,0 +1,140 @@
+import { boothApi } from './boothApi';
+
+const savedFloor = { _id: 'floor-1', floorName: 'Ground Floor' };
+const savedBooth = {
+  _id: 'booth-1',
+  floorId: 'floor-1',
+  boothNumber: 'A01',
+  size: '3m x 3m',
+  price: 1200,
+  notes: 'Corner booth',
+  status: 'available'
+};
+
+const jsonResponse = (data, ok = true, status = 200) => ({
+  ok,
+  status,
+  json: async () => data
+});
+
+const requestPath = url => String(url).slice(String(url).indexOf('/organizer'));
+
+beforeEach(() => {
+  localStorage.setItem('eventsphere_token', 'test-token');
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'organizer' }));
+});
+
+afterEach(() => {
+  localStorage.removeItem('eventsphere_token');
+  localStorage.removeItem('eventsphere_user');
+  jest.restoreAllMocks();
+});
+
+test('uses organizer booth routes, owner-checks floors, and normalizes booth data', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
+    const path = requestPath(url);
+    if (path === '/organizer/get-floor/floor-1') return jsonResponse({ Floor: savedFloor });
+    if (path === '/organizer/get-all-booths') return jsonResponse({ Booths: [savedBooth] });
+    if (path === '/organizer/get-booths/floor-1') return jsonResponse({ Booths: [savedBooth] });
+    if (path === '/organizer/get-booths/floor-1/booth-1') return jsonResponse({ Booth: savedBooth });
+    if (path === '/organizer/create-booth/floor-1') {
+      return jsonResponse({ Booth: { ...savedBooth, _id: 'booth-2', boothNumber: 'A02' } });
+    }
+    if (path === '/organizer/update-booth/floor-1/booth-1') {
+      return jsonResponse({ Booth: { ...savedBooth, notes: 'Updated' } });
+    }
+    if (path === '/organizer/delete-booths/floor-1/booth-1') return jsonResponse({ Message: 'Deleted' });
+    throw new Error(`Unexpected request: ${path} (${options.method})`);
+  });
+
+  expect((await boothApi.getAll()).data[0]).toMatchObject({
+    id: 'booth-1',
+    floorId: 'floor-1',
+    number: 'A01',
+    status: 'Available',
+    notes: 'Corner booth'
+  });
+  await boothApi.getForFloor('floor-1');
+  await boothApi.getBoothFromFloor('floor-1', 'booth-1');
+  await boothApi.createInFloor('floor-1', {
+    number: ' a02 ',
+    size: ' 3m x 3m ',
+    price: 1400,
+    notes: '  near entrance  ',
+    status: 'Unavailable'
+  });
+  await boothApi.updateBooth('floor-1', 'booth-1', {
+    number: 'A01',
+    size: '3m x 3m',
+    price: 1200,
+    notes: ' Updated '
+  });
+  await boothApi.deleteBooth('floor-1', 'booth-1');
+
+  const calls = fetchMock.mock.calls.map(([url, options]) => ({
+    path: requestPath(url),
+    method: options.method,
+    body: options.body && JSON.parse(options.body)
+  }));
+  expect(calls.map(({ method, path }) => [method, path])).toEqual([
+    ['GET', '/organizer/get-all-booths'],
+    ['GET', '/organizer/get-floor/floor-1'],
+    ['GET', '/organizer/get-booths/floor-1'],
+    ['GET', '/organizer/get-floor/floor-1'],
+    ['GET', '/organizer/get-booths/floor-1/booth-1'],
+    ['GET', '/organizer/get-floor/floor-1'],
+    ['POST', '/organizer/create-booth/floor-1'],
+    ['GET', '/organizer/get-floor/floor-1'],
+    ['PUT', '/organizer/update-booth/floor-1/booth-1'],
+    ['GET', '/organizer/get-floor/floor-1'],
+    ['DELETE', '/organizer/delete-booths/floor-1/booth-1']
+  ]);
+  expect(calls[6].body).toEqual({
+    boothNumber: 'A02',
+    size: '3m x 3m',
+    price: 1400,
+    notes: 'near entrance'
+  });
+  expect(calls[8].body).toEqual({
+    boothNumber: 'A01',
+    size: '3m x 3m',
+    price: 1200,
+    notes: 'Updated'
+  });
+});
+
+test('rejects a booth operation when the floor is not owned', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
+    jsonResponse({ Message: 'Floor not found.' }, false, 404)
+  );
+
+  await expect(boothApi.createInFloor('other-floor', {
+    number: 'A02',
+    size: '3m x 3m',
+    price: 1000
+  })).rejects.toMatchObject({ message: 'Floor not found.', status: 404 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(requestPath(fetchMock.mock.calls[0][0])).toBe('/organizer/get-floor/other-floor');
+});
+
+test('retains successful results when a bulk booth create partially fails', async () => {
+  let createCount = 0;
+  jest.spyOn(global, 'fetch').mockImplementation(async url => {
+    const path = requestPath(url);
+    if (path === '/organizer/get-floor/floor-1') return jsonResponse({ Floor: savedFloor });
+    if (path === '/organizer/create-booth/floor-1') {
+      createCount += 1;
+      if (createCount === 2) return jsonResponse({ Message: 'Capacity reached.' }, false, 409);
+      return jsonResponse({ Booth: { ...savedBooth, _id: 'booth-created' } });
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+
+  await expect(boothApi.createMultipleInFloor('floor-1', [
+    { number: 'A02', size: '3m x 3m', price: 1200 },
+    { number: 'A03', size: '3m x 3m', price: 1200 }
+  ])).rejects.toMatchObject({
+    message: 'Capacity reached.',
+    createdBooths: [expect.objectContaining({ id: 'booth-created', status: 'Available' })]
+  });
+});

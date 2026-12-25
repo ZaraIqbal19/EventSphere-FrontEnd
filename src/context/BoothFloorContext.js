@@ -11,32 +11,60 @@ export function BoothFloorProvider({ children }) {
   const isAdmin = ['organizer', 'admin'].includes(user?.role);
   const [floors, setFloors] = useState(initialFloors);
   const [booths, setBooths] = useState(initialBooths);
-  const [floorLoading, setFloorLoading] = useState(false);
+  const [floorLoading, setFloorLoading] = useState(isAdmin && process.env.NODE_ENV !== 'test');
   const [floorError, setFloorError] = useState('');
+  const [boothError, setBoothError] = useState('');
 
   useEffect(() => {
     let active = true;
     if (process.env.NODE_ENV !== 'test') {
       if (isAdmin) {
         setFloors([]);
+        setBooths([]);
         setFloorLoading(true);
         setFloorError('');
-        floorApi.list()
-          .then(response => { if (active) setFloors(response.data); })
-          .catch(error => {
-            if (active) setFloorError(error?.message || 'Floors could not be loaded.');
-          })
-          .finally(() => { if (active) setFloorLoading(false); });
+        setBoothError('');
+        (async () => {
+          let floorResponse;
+          try {
+            floorResponse = await floorApi.list();
+            if (!active) return;
+            setFloors(floorResponse.data);
+            setFloorError('');
+          } catch (error) {
+            if (active) {
+              setFloors([]);
+              setFloorError(error?.message || 'Floors could not be loaded.');
+              setFloorLoading(false);
+            }
+            return;
+          }
+          try {
+            const boothResponse = await boothApi.getAll();
+            if (active) {
+              const ownedFloorIds = new Set(floorResponse.data.map(floor => String(floor.id)));
+              setBooths(boothResponse.data.filter(booth => ownedFloorIds.has(String(booth.floorId))));
+            }
+          } catch (error) {
+            if (active) setBoothError(error?.message || 'Booths could not be loaded.');
+          } finally {
+            if (active) setFloorLoading(false);
+          }
+        })();
       } else {
         setFloors(initialFloors);
+        setBooths(initialBooths);
         setFloorLoading(false);
         setFloorError('');
+        setBoothError('');
+        Promise.resolve(boothApi.getAll?.())
+          .then(response => {
+            if (active && Array.isArray(response?.data)) setBooths(response.data);
+          })
+          .catch(error => {
+            if (active) setBoothError(error?.message || 'Booths could not be loaded.');
+          });
       }
-      Promise.resolve(boothApi.getAll?.())
-        .then(response => {
-          if (active && Array.isArray(response?.data)) setBooths(response.data);
-        })
-        .catch(() => {});
     }
     return () => { active = false; };
   }, [isAdmin]);
@@ -44,11 +72,22 @@ export function BoothFloorProvider({ children }) {
   const reloadFloors = useCallback(async () => {
     setFloorLoading(true);
     setFloorError('');
+    setBoothError('');
+    let floorResponse;
     try {
-      const response = await floorApi.list();
-      setFloors(response.data);
+      floorResponse = await floorApi.list();
+      setFloors(floorResponse.data);
     } catch (error) {
       setFloorError(error?.message || 'Floors could not be loaded.');
+      setFloorLoading(false);
+      return;
+    }
+    try {
+      const boothResponse = await boothApi.getAll();
+      const ownedFloorIds = new Set(floorResponse.data.map(floor => String(floor.id)));
+      setBooths(boothResponse.data.filter(booth => ownedFloorIds.has(String(booth.floorId))));
+    } catch (error) {
+      setBoothError(error?.message || 'Booths could not be loaded.');
     } finally {
       setFloorLoading(false);
     }
@@ -75,6 +114,9 @@ export function BoothFloorProvider({ children }) {
   const addBooth = booth => {
     const created = { ...booth, id: booth.id || `booth-${Date.now()}` };
     setBooths(current => [...current, created]);
+    setFloors(current => current.map(floor => floor.id === created.floorId
+      ? { ...floor, boothCount: (Number(floor.boothCount) || 0) + 1 }
+      : floor));
     return created;
   };
 
@@ -85,6 +127,10 @@ export function BoothFloorProvider({ children }) {
       id: booth.id || `booth-${timestamp}-${index}`
     }));
     setBooths(current => [...current, ...created]);
+    setFloors(current => current.map(floor => {
+      const added = created.filter(booth => booth.floorId === floor.id).length;
+      return added ? { ...floor, boothCount: (Number(floor.boothCount) || 0) + added } : floor;
+    }));
     return created;
   };
 
@@ -93,7 +139,13 @@ export function BoothFloorProvider({ children }) {
   };
 
   const removeBooth = id => {
+    const removed = booths.find(booth => booth.id === id);
     setBooths(current => current.filter(booth => booth.id !== id));
+    if (removed) {
+      setFloors(current => current.map(floor => floor.id === removed.floorId
+        ? { ...floor, boothCount: Math.max(0, (Number(floor.boothCount) || 0) - 1) }
+        : floor));
+    }
   };
 
   const setFloorBooths = useCallback((floorId, floorBooths) => {
@@ -101,6 +153,9 @@ export function BoothFloorProvider({ children }) {
       ...current.filter(booth => booth.floorId !== floorId),
       ...floorBooths.map(booth => ({ ...booth, floorId }))
     ]);
+    setFloors(current => current.map(floor => floor.id === floorId
+      ? { ...floor, boothCount: floorBooths.length }
+      : floor));
   }, []);
 
   const reserveBooth = (id, exhibitor) => {
@@ -113,7 +168,7 @@ export function BoothFloorProvider({ children }) {
   };
 
   return (
-    <BoothFloorContext.Provider value={{ floors, booths, floorLoading, floorError, reloadFloors, addFloor, updateFloor, deleteFloor, addBooth, addBooths, updateBooth, removeBooth, setFloorBooths, reserveBooth }}>
+    <BoothFloorContext.Provider value={{ floors, booths, floorLoading, floorError, boothError, reloadFloors, addFloor, updateFloor, deleteFloor, addBooth, addBooths, updateBooth, removeBooth, setFloorBooths, reserveBooth }}>
       {children}
     </BoothFloorContext.Provider>
   );
