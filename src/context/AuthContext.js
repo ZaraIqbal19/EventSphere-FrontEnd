@@ -210,6 +210,15 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const getExhibitorStatus = useCallback(async () => {
+    const response = await authApi.getExhibitorStatus();
+    const responseData = response.data?.data || response.data;
+    if (responseData?.success === false) {
+      throw new Error(responseData.message || 'Unable to load exhibitor application status');
+    }
+    return responseData.applicationStatus;
+  }, []);
+
   const endSession = async (revokeSessions, errorMessage) => {
     const token = localStorage.getItem('eventsphere_token');
     localStorage.removeItem('eventsphere_token');
@@ -264,7 +273,7 @@ export function AuthProvider({ children }) {
   const isAuthenticated = Boolean(user && localStorage.getItem('eventsphere_token'));
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, verifyOtp, changeEmail, verifyEmailChange, resendEmailChangeOtp, applyExhibitor, refreshProfile, updateProfile, logout, logoutAll, updateUser, isAuthenticated, welcomeNotice, clearWelcomeNotice, logoutWarning, clearLogoutWarning }}>
+    <AuthContext.Provider value={{ user, loading, login, register, verifyOtp, changeEmail, verifyEmailChange, resendEmailChangeOtp, applyExhibitor, getExhibitorStatus, refreshProfile, updateProfile, logout, logoutAll, updateUser, isAuthenticated, welcomeNotice, clearWelcomeNotice, logoutWarning, clearLogoutWarning }}>
       {children}
     </AuthContext.Provider>
   );

@@ -51,6 +51,9 @@ test('public navigation lets visitors sign in before applying as exhibitors', as
 });
 
 test('public navigation opens the exhibitor application for attendees', async () => {
+  jest.spyOn(authApi, 'getExhibitorStatus').mockResolvedValue({
+    data: { applicationStatus: 'none' }
+  });
   localStorage.setItem('eventsphere_token', 'attendee-session');
   localStorage.setItem('eventsphere_user', JSON.stringify({
     id: 'attendee-test',
@@ -63,8 +66,52 @@ test('public navigation opens the exhibitor application for attendees', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Become an exhibitor' }));
 
   const dialog = await screen.findByRole('dialog', { name: 'Become an exhibitor' });
-  expect(within(dialog).getByLabelText('Company name')).toBeInTheDocument();
+  expect(await within(dialog).findByLabelText('Company name')).toBeInTheDocument();
   expect(within(dialog).getByText('alex@example.com')).toBeInTheDocument();
+  expect(authApi.getExhibitorStatus).toHaveBeenCalledTimes(1);
+});
+
+test('shows the pending exhibitor status without allowing a duplicate application', async () => {
+  jest.spyOn(authApi, 'getExhibitorStatus').mockResolvedValue({
+    data: { applicationStatus: 'pending' }
+  });
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'attendee-test',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  }));
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Become an exhibitor' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Become an exhibitor' });
+  expect(await within(dialog).findByRole('status')).toHaveTextContent('pending organizer approval');
+  expect(within(dialog).queryByLabelText('Company name')).not.toBeInTheDocument();
+});
+
+test('allows retrying the exhibitor status check after an API error', async () => {
+  const getExhibitorStatus = jest.spyOn(authApi, 'getExhibitorStatus')
+    .mockRejectedValueOnce(new Error('Status unavailable'))
+    .mockResolvedValueOnce({ data: { applicationStatus: 'none' } });
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'attendee-test',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  }));
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Become an exhibitor' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Become an exhibitor' });
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Status unavailable');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Retry status check' }));
+
+  expect(await within(dialog).findByLabelText('Company name')).toBeInTheDocument();
+  expect(getExhibitorStatus).toHaveBeenCalledTimes(2);
 });
 
 test('opens Help and Support from the Contact navbar link and footer', async () => {
@@ -241,6 +288,9 @@ test('submits exhibitor application without promoting the attendee before approv
   };
   localStorage.setItem('eventsphere_token', 'attendee-session');
   localStorage.setItem('eventsphere_user', JSON.stringify(user));
+  jest.spyOn(authApi, 'getExhibitorStatus').mockResolvedValue({
+    data: { applicationStatus: 'none' }
+  });
   const applyExhibitor = jest.spyOn(authApi, 'applyExhibitor').mockResolvedValue({
     data: {
       user,
@@ -252,7 +302,7 @@ test('submits exhibitor application without promoting the attendee before approv
   render(<App />);
 
   fireEvent.click(await screen.findByRole('button', { name: 'Become an exhibitor' }));
-  fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Northstar Events' } });
+  fireEvent.change(await screen.findByLabelText('Company name'), { target: { value: 'Northstar Events' } });
   fireEvent.click(screen.getByLabelText(/authorized to represent this company/i));
   fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
 
