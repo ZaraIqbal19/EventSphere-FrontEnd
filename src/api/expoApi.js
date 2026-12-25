@@ -21,7 +21,7 @@ const toExpo = (expo, extra = {}) => {
   const end = splitDate(expo.endDate);
   return {
     ...expo,
-    id: expo._id,
+    id: expo._id || expo.id,
     status: toUiStatus[expo.status] || expo.status,
     date: start.date,
     startTime: start.time,
@@ -44,33 +44,46 @@ const toBody = form => {
   return body;
 };
 
-const listManaged = async () => {
+const listManagedFrom = async endpoint => {
   const all = [];
   let total = 0;
   let page = 1;
   do {
-    const { data } = await authRequest('GET', `${BASE}/expos?page=${page}&limit=50`);
-    all.push(...data.Expos);
-    total = data.Total;
-    if (!data.Expos.length) break;
+    const { data: response } = await authRequest('GET', `${BASE}${endpoint}?page=${page}&limit=50`);
+    const data = response?.data || response;
+    const expos = Array.isArray(data) ? data : data?.Expos || data?.expos;
+    if (!Array.isArray(expos)) throw new Error('The organizer expos response did not contain an expo list.');
+    all.push(...expos);
+    total = Number(data?.Total ?? data?.total ?? all.length);
+    if (!expos.length || all.length >= total) break;
     page += 1;
-  } while (all.length < total);
+  } while (Number.isFinite(total) && all.length < total);
   return { data: all.map(expo => toExpo(expo)) };
 };
 
+const listManaged = () => listManagedFrom('/expos');
+const listDraft = () => listManagedFrom('/draft-expos');
+const listPublishedManaged = () => listManagedFrom('/published-expos');
+
+const getExpoFromResponse = response => {
+  const data = response?.data || response;
+  return data?.Expo || data?.expo || data;
+};
+
 const getManaged = async id => {
-  const { data } = await authRequest('GET', `${BASE}/expo/${id}`);
-  return { data: toExpo(data.Expo, { exhibitors: data.BoothsAssigned }) };
+  const { data } = await authRequest('GET', `${BASE}/expos/${id}`);
+  const response = data?.data || data;
+  return { data: toExpo(getExpoFromResponse(response), { exhibitors: response.BoothsAssigned }) };
 };
 
 const createManaged = async form => {
   const { data } = await authRequest('POST', `${BASE}/create-expos`, toBody(form));
-  return { data: toExpo(data.Expo) };
+  return { data: toExpo(getExpoFromResponse(data)) };
 };
 
 const putExpo = async (id, body) => {
-  const { data } = await authRequest('PUT', `${BASE}/update-expo/${id}`, body);
-  return { data: toExpo(data.Expo) };
+  const { data } = await authRequest('PUT', `${BASE}/update-expos/${id}`, body);
+  return { data: toExpo(getExpoFromResponse(data)) };
 };
 
 const updateManaged = (id, form) => putExpo(id, {
@@ -80,8 +93,11 @@ const updateManaged = (id, form) => putExpo(id, {
 
 const archiveManaged = async id => {
   const { data } = await authRequest('DELETE', `${BASE}/delete-expo/${id}`);
-  return { data: { archived: data.Action !== 'deleted' } };
+  const response = data?.data || data;
+  return { data: { archived: response.Action !== 'deleted' } };
 };
+
+const publishManaged = id => authRequest('PUT', `${BASE}/publish-expo/${id}/`);
 
 const isAttendee = () =>
   JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role === 'attendee';
@@ -108,12 +124,12 @@ export const expoApi = {
     register: id => authRequest('POST', `/attendee/expos/${id}/register`),
   unregister: id => authRequest('DELETE', `/attendee/expos/${id}/register`),
   listManaged,
-  listDraft: async () => ({ data: (await listManaged()).data.filter(e => e.status !== 'Published') }),
-  listPublishedManaged: async () => ({ data: (await listManaged()).data.filter(e => e.status === 'Published') }),
+  listDraft,
+  listPublishedManaged,
   getManaged,
   createManaged,
   create: createManaged,
-  publishManaged: id => putExpo(id, { status: 'published' }),
+  publishManaged,
   updateManaged,
   archiveManaged
 };

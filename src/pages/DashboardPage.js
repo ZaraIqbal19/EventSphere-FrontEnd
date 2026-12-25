@@ -77,6 +77,8 @@ export default function DashboardPage() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [company, setCompany] = useState('');
   const [upgradeLoading, setUpgradeLoading] = useState(false);
+  const [workspaceMessage, setWorkspaceMessage] = useState('');
+  const [workspaceError, setWorkspaceError] = useState('');
   const upgradeInFlight = useRef(false);
 
   useEffect(() => {
@@ -85,6 +87,19 @@ export default function DashboardPage() {
       return [...current, ...response.data.filter(item => !currentIds.has(item.id))];
     })).catch(() => setNotifications([]));
   }, []);
+
+  useEffect(() => {
+    if (!isOrganizer(user.role)) return undefined;
+    let active = true;
+    analyticsApi.getAdminDashboard()
+      .then(response => {
+        if (active) setWorkspaceMessage(response.data?.Message || response.data?.message || '');
+      })
+      .catch(error => {
+        if (active) setWorkspaceError(error.message || 'Organizer dashboard could not be loaded.');
+      });
+    return () => { active = false; };
+  }, [user.role]);
 
   useEffect(() => {
     setModule(getDashboardModule(location.pathname));
@@ -171,6 +186,8 @@ export default function DashboardPage() {
             <button className="logout-button" onClick={() => { logout(); navigate('/', { replace: true }); }}><FiLogOut /><span>Log out</span></button>
           </div>
         </header>
+        {workspaceError && <p className="events-status events-error" role="alert">{workspaceError}</p>}
+        {workspaceMessage && <p className="events-status" role="status">{workspaceMessage}</p>}
         <main className="dashboard-content">
           {module === 'overview' && <Overview role={user.role} user={user} />}
           {module === 'expos' && <Expos role={user.role} notify={notify} />}
@@ -316,25 +333,34 @@ function Expos({ role, notify }) {
   const [editing,setEditing]=useState(null); const [remove,setRemove]=useState(null);
   const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',ticketPrice:25,ticketCapacity:5000,vipTicketPrice:75,vipTicketCapacity:500};
   const [form,setForm]=useState(empty);
-  const load=useCallback(()=>(
-    isOrganizer(role)
-      ? expoApi.listManaged()
+  const load=useCallback(()=>{
+    setLoading(true);
+    const request = isOrganizer(role)
+      ? status === 'Published'
+        ? expoApi.listPublishedManaged()
+        : status === 'Planning'
+          ? expoApi.listDraft()
+          : expoApi.listManaged()
       : Promise.all([expoApi.list(), boothApi.list(), exhibitorApi.getMyApplication?.()])
-        .then(([expoResponse, boothResponse, applicationResponse]) => {
-          const company = applicationResponse?.data?.company || '';
-          const assignedExpoIds = new Set(
-            boothResponse.data
-              .filter(booth => booth.exhibitor && (!company || booth.exhibitor.toLowerCase() === company.toLowerCase()))
-              .map(booth => booth.expoId)
-              .filter(Boolean)
-          );
-          return {
-            data: expoResponse.data.filter(expo => assignedExpoIds.has(expo.id))
-          };
-        })
+          .then(([expoResponse, boothResponse, applicationResponse]) => {
+            const company = applicationResponse?.data?.company || '';
+            const assignedExpoIds = new Set(
+              boothResponse.data
+                .filter(booth => booth.exhibitor && (!company || booth.exhibitor.toLowerCase() === company.toLowerCase()))
+                .map(booth => booth.expoId)
+                .filter(Boolean)
+            );
+            return {
+              data: expoResponse.data.filter(expo => assignedExpoIds.has(expo.id))
+            };
+          });
+    return request
+      .then(response=>setItems(response.data))
+      .catch(error=>notify(error?.message||'Expos could not be loaded.'))
+      .finally(()=>setLoading(false));
   // notify changes on every render; adding it would reload in a loop
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ).then(r=>setItems(r.data)).catch(error=>notify(error?.message||'Expos could not be loaded.')).finally(()=>setLoading(false)), [role]);
+  }, [role, status]);
   useEffect(()=>{load()},[load]);
   const open=async (item=null)=>{
     if (!item) {
