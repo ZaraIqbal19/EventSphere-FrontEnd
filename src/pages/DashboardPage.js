@@ -194,18 +194,24 @@ function NotificationPopover({ notifications, close, markRead }) {
 
 function Overview({ role, user }) {
   const { theme } = useTheme();
-  const [expos, setExpos] = useState([]);
-  const [exhibitors, setExhibitors] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   useEffect(() => {
-    Promise.all([expoApi.list(), boothApi.list(), exhibitorApi.list(), analyticsApi.getDashboard()])
-      .then(([e,b,x,a]) => { setExpos(e.data); setExhibitors(x.data); setAnalytics(a.data); })
+    setLoading(true);
+    setError('');
+    const request = isOrganizer(role)
+      ? analyticsApi.getAdminDashboard().then(response => setAnalytics(response.data))
+      : analyticsApi.getDashboard().then(response => setAnalytics(response.data));
+    request
+      .catch(requestError => setError(requestError.message || 'Unable to load dashboard data.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [role]);
   if (loading) return <LoadingRows />;
+  if (error) return <p className="events-status events-error" role="alert">{error}</p>;
+  const summary = analytics?.summary || {};
   const cards = isOrganizer(role)
-    ? [['Total events', expos.length, 'Across your portfolio', FiCalendar], ['Registrations', expos.reduce((total, expo) => total + Number(expo.attendees || 0), 0).toLocaleString(), 'Across all events', FiGrid], ['Exhibitors', exhibitors.length, 'Partner organizations', FiUsers], ['Pending applications', exhibitors.filter(x => x.status === 'Pending').length, 'Needs review', FiInbox]]
+    ? [['Total events', summary.totalEvents ?? '—', 'Across your portfolio', FiCalendar], ['Registrations', summary.totalRegistrations?.toLocaleString?.() ?? '—', 'Across all events', FiGrid], ['Exhibitors', summary.totalExhibitors ?? '—', 'Partner organizations', FiUsers], ['Pending applications', summary.pendingApplications ?? '—', 'Needs review', FiInbox]]
     : role === 'exhibitor'
       ? [['Registered Expos', 3, '1 upcoming', FiCalendar], ['Application Status', 'Approved', 'All details complete', FiCheck], ['Assigned Booths', 1, 'A02 · Tech Expo', FiMap], ['New Messages', 4, 'Latest 12 min ago', FiMessageCircle]]
       : [['Registered Events', 4, '1 upcoming', FiCalendar], ['Upcoming Sessions', 8, 'Next at 9:30', FiActivity], ['Bookmarked Sessions', 3, 'Saved this week', FiBookmark], ['Notifications', 2, 'Unread updates', FiBell]];
@@ -221,7 +227,7 @@ function Overview({ role, user }) {
     <div className="stat-grid">{cards.map(([title,value,note,Icon]) => <article className="stat-card" key={title}><div className="stat-icon"><Icon /></div><div><small>{title}</small><strong>{value}</strong><span>{note}</span></div></article>)}</div>
     <div className="dashboard-grid">
       <section className="panel chart-panel"><div className="panel-head"><div><span>Performance</span><h3>Expo engagement</h3></div><select aria-label="Chart period"><option>Last 6 months</option><option>This year</option></select></div>
-        <ResponsiveContainer width="100%" height={260}><AreaChart data={analytics.expoPerformance} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+        <ResponsiveContainer width="100%" height={260}><AreaChart data={analytics?.expoPerformance || []} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="registrationFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={chartColors.registration} stopOpacity={0.25} /><stop offset="100%" stopColor={chartColors.registration} stopOpacity={0.01} /></linearGradient>
             <linearGradient id="attendanceFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={chartColors.attendance} stopOpacity={0.16} /><stop offset="100%" stopColor={chartColors.attendance} stopOpacity={0.01} /></linearGradient>
@@ -551,13 +557,19 @@ function Schedule({role,notify}) {
 
 function Analytics() {
   const [data,setData]=useState(null);
-  useEffect(()=>{analyticsApi.getExpoPerformance().then(r=>setData(r.data))},[]);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    analyticsApi.getExpoPerformance()
+      .then(response=>setData(response.data))
+      .catch(requestError=>setError(requestError.message || 'Unable to load analytics data.'));
+  },[]);
+  if(error)return <p className="events-status events-error" role="alert">{error}</p>;
   if(!data)return <LoadingRows />;
   const performance = data.summary || {};
   return <>
     <PageHeading eyebrow="Reports" title="Analytics & reporting" />
-    <div className="stat-grid"><article className="stat-card"><div className="stat-icon"><FiUsers/></div><div><small>Total registrations</small><strong>{performance.totalRegistrations?.toLocaleString?.() || '5,080'}</strong><span>{performance.registrationGrowth || '+12.4% this month'}</span></div></article><article className="stat-card"><div className="stat-icon"><FiGrid/></div><div><small>Booth traffic</small><strong>{performance.boothTraffic || '18.6K'}</strong><span>{performance.averageBoothTraffic ? `Average ${performance.averageBoothTraffic}` : 'Average 46 per booth'}</span></div></article><article className="stat-card"><div className="stat-icon"><FiActivity/></div><div><small>Session popularity</small><strong>{performance.sessionPopularity || '84%'}</strong><span>{performance.sessionTargetStatus || 'Above target'}</span></div></article></div>
-    <div className="dashboard-grid"><section className="panel chart-panel"><div className="panel-head"><div><span>Registrations</span><h3>Attendance growth</h3></div></div><ResponsiveContainer width="100%" height={300}><AreaChart data={data.expoPerformance}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name"/><YAxis/><Tooltip/><Legend/><Area type="monotone" dataKey="registration" stroke="#51436d" fill="#e8e5ee"/><Area type="monotone" dataKey="attendance" stroke="#8e829f" fill="transparent"/></AreaChart></ResponsiveContainer></section><section className="panel chart-panel"><div className="panel-head"><div><span>Exhibitors</span><h3>Category distribution</h3></div></div><ResponsiveContainer width="100%" height={300}><BarChart data={data.categories}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name"/><YAxis/><Tooltip/><Bar dataKey="value" fill="#51436d" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer></section></div>
+    <div className="stat-grid"><article className="stat-card"><div className="stat-icon"><FiUsers/></div><div><small>Total registrations</small><strong>{performance.totalRegistrations?.toLocaleString?.() ?? '—'}</strong><span>{performance.registrationGrowth || 'This month'}</span></div></article><article className="stat-card"><div className="stat-icon"><FiGrid/></div><div><small>Booth traffic</small><strong>{performance.boothTraffic ?? '—'}</strong><span>{performance.averageBoothTraffic ? `Average ${performance.averageBoothTraffic}` : 'Average per booth'}</span></div></article><article className="stat-card"><div className="stat-icon"><FiActivity/></div><div><small>Session popularity</small><strong>{performance.sessionPopularity ?? '—'}</strong><span>{performance.sessionTargetStatus || 'Session engagement'}</span></div></article></div>
+    <div className="dashboard-grid"><section className="panel chart-panel"><div className="panel-head"><div><span>Registrations</span><h3>Attendance growth</h3></div></div><ResponsiveContainer width="100%" height={300}><AreaChart data={data.expoPerformance || []}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name"/><YAxis/><Tooltip/><Legend/><Area type="monotone" dataKey="registration" stroke="#51436d" fill="#e8e5ee"/><Area type="monotone" dataKey="attendance" stroke="#8e829f" fill="transparent"/></AreaChart></ResponsiveContainer></section><section className="panel chart-panel"><div className="panel-head"><div><span>Exhibitors</span><h3>Category distribution</h3></div></div><ResponsiveContainer width="100%" height={300}><BarChart data={data.categories || []}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name"/><YAxis/><Tooltip/><Bar dataKey="value" fill="#51436d" radius={[6,6,0,0]}/></BarChart></ResponsiveContainer></section></div>
   </>;
 }
 
