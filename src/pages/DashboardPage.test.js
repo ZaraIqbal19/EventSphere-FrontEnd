@@ -132,7 +132,14 @@ test('opens floor management from the organizer sidebar', async () => {
   const navButtons = within(screen.getByRole('navigation')).getAllByRole('button')
     .map(button => button.textContent.trim());
   const attendeesIndex = navButtons.indexOf('Attendees');
-  expect(navButtons.slice(attendeesIndex, attendeesIndex + 3)).toEqual(['Attendees', 'Floors', 'Booths']);
+  const boothsIndex = navButtons.indexOf('Booths');
+  expect(navButtons.slice(attendeesIndex, attendeesIndex + 5)).toEqual([
+    'Attendees',
+    'Floors',
+    'Booths',
+    'Allocated Booths',
+    'Exhibitors'
+  ]);
 
   fireEvent.click(screen.getByRole('button', { name: /Floors/ }));
   expect(await screen.findByRole('heading', { name: 'Floor management' })).toBeInTheDocument();

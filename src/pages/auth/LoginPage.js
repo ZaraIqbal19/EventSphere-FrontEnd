@@ -12,7 +12,9 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [reactivationOpen, setReactivationOpen] = useState(false);
   const [reactivationEmail, setReactivationEmail] = useState('');
-  const [reactivationLoading, setReactivationLoading] = useState(false);
+  const [reactivationOtp, setReactivationOtp] = useState('');
+  const [reactivationStep, setReactivationStep] = useState('email');
+  const [reactivationPendingAction, setReactivationPendingAction] = useState('');
   const [reactivationFeedback, setReactivationFeedback] = useState(null);
   const { login, loading } = useAuth();
   const navigate = useNavigate();
@@ -32,6 +34,8 @@ export default function LoginPage() {
   const toggleReactivation = () => {
     if (!reactivationOpen) {
       setReactivationEmail(form.email);
+      setReactivationOtp('');
+      setReactivationStep('email');
       setReactivationFeedback(null);
     }
     setReactivationOpen(!reactivationOpen);
@@ -39,10 +43,11 @@ export default function LoginPage() {
 
   const submitReactivation = async event => {
     event.preventDefault();
-    setReactivationLoading(true);
+    setReactivationPendingAction('request');
     setReactivationFeedback(null);
     try {
       const response = await authApi.reactivateAccount({ email: reactivationEmail });
+      setReactivationStep('otp');
       setReactivationFeedback({ type: 'success', message: response.data.message });
     } catch (reactivationError) {
       setReactivationFeedback({
@@ -50,7 +55,45 @@ export default function LoginPage() {
         message: reactivationError.message || 'Your account could not be reactivated.'
       });
     } finally {
-      setReactivationLoading(false);
+      setReactivationPendingAction('');
+    }
+  };
+
+  const resendReactivationOtp = async () => {
+    setReactivationPendingAction('resend');
+    setReactivationFeedback(null);
+    try {
+      const response = await authApi.resendReactivationOtp({ email: reactivationEmail });
+      setReactivationOtp('');
+      setReactivationFeedback({ type: 'success', message: response.data.message });
+    } catch (resendError) {
+      setReactivationFeedback({
+        type: 'error',
+        message: resendError.message || 'A new reactivation code could not be sent.'
+      });
+    } finally {
+      setReactivationPendingAction('');
+    }
+  };
+
+  const verifyReactivation = async event => {
+    event.preventDefault();
+    setReactivationPendingAction('verify');
+    setReactivationFeedback(null);
+    try {
+      const response = await authApi.verifyReactivationOtp({
+        email: reactivationEmail,
+        otp: reactivationOtp
+      });
+      setReactivationStep('complete');
+      setReactivationFeedback({ type: 'success', message: response.data.message });
+    } catch (verificationError) {
+      setReactivationFeedback({
+        type: 'error',
+        message: verificationError.message || 'The reactivation code could not be verified.'
+      });
+    } finally {
+      setReactivationPendingAction('');
     }
   };
 
@@ -73,32 +116,106 @@ export default function LoginPage() {
         Deactivated your account? Reactivate it
       </button>
       {reactivationOpen && (
-        <form id="reactivation-form" className="auth-form account-reactivation-form" onSubmit={submitReactivation}>
-          <p className="account-reactivation-copy">Enter the email address associated with your account.</p>
-          <label htmlFor="reactivation-email">
-            Email address
-            <input
-              id="reactivation-email"
-              type="email"
-              autoComplete="email"
-              required
-              value={reactivationEmail}
-              onChange={event => setReactivationEmail(event.target.value)}
-              placeholder="name@example.com"
-            />
-          </label>
-          {reactivationFeedback && (
+        <div id="reactivation-form" className="account-reactivation-panel">
+          {reactivationStep === 'email' && (
+            <form className="auth-form account-reactivation-form" onSubmit={submitReactivation}>
+              <p className="account-reactivation-copy">Enter the email address associated with your account. We’ll send a verification code.</p>
+              <label htmlFor="reactivation-email">
+                Email address
+                <input
+                  id="reactivation-email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={reactivationEmail}
+                  onChange={event => setReactivationEmail(event.target.value)}
+                  placeholder="name@example.com"
+                />
+              </label>
+              {reactivationFeedback && (
+                <p
+                  className={reactivationFeedback.type === 'error' ? 'form-error' : 'account-reactivation-success'}
+                  role={reactivationFeedback.type === 'error' ? 'alert' : 'status'}
+                >
+                  {reactivationFeedback.message}
+                </p>
+              )}
+              <button className="btn sign-in-button w-100" type="submit" disabled={Boolean(reactivationPendingAction)}>
+                {reactivationPendingAction === 'request' ? 'Sending code…' : 'Send reactivation code'}
+              </button>
+              <button
+                className="account-reactivation-text-button"
+                type="button"
+                disabled={Boolean(reactivationPendingAction)}
+                onClick={() => {
+                  setReactivationStep('otp');
+                  setReactivationFeedback(null);
+                }}
+              >
+                Already have a verification code? Enter it
+              </button>
+            </form>
+          )}
+          {reactivationStep === 'otp' && (
+            <form className="auth-form account-reactivation-form" onSubmit={verifyReactivation}>
+              <p className="account-reactivation-copy">Enter the verification code sent to {reactivationEmail}.</p>
+              {reactivationFeedback && (
+                <p
+                  className={reactivationFeedback.type === 'error' ? 'form-error' : 'account-reactivation-success'}
+                  role={reactivationFeedback.type === 'error' ? 'alert' : 'status'}
+                >
+                  {reactivationFeedback.message}
+                </p>
+              )}
+              <label htmlFor="reactivation-otp">
+                Verification code
+                <input
+                  id="reactivation-otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  required
+                  value={reactivationOtp}
+                  onChange={event => setReactivationOtp(event.target.value)}
+                  placeholder="Enter your code"
+                />
+              </label>
+              <div className="account-reactivation-actions">
+                <button className="btn sign-in-button w-100" type="submit" disabled={Boolean(reactivationPendingAction)}>
+                  {reactivationPendingAction === 'verify' ? 'Verifying…' : 'Verify code'}
+                </button>
+                <button
+                  className="btn btn-outline-dark w-100"
+                  type="button"
+                  disabled={Boolean(reactivationPendingAction)}
+                  onClick={resendReactivationOtp}
+                >
+                  {reactivationPendingAction === 'resend' ? 'Sending…' : 'Resend code'}
+                </button>
+              </div>
+              <button
+                className="account-reactivation-text-button"
+                type="button"
+                disabled={Boolean(reactivationPendingAction)}
+                onClick={() => {
+                  setReactivationStep('email');
+                  setReactivationOtp('');
+                  setReactivationFeedback(null);
+                }}
+              >
+                Use a different email address
+              </button>
+            </form>
+          )}
+          {reactivationStep === 'complete' && reactivationFeedback && (
             <p
-              className={reactivationFeedback.type === 'error' ? 'form-error' : 'account-reactivation-success'}
-              role={reactivationFeedback.type === 'error' ? 'alert' : 'status'}
+              className="account-reactivation-success"
+              role="status"
             >
               {reactivationFeedback.message}
             </p>
           )}
-          <button className="btn sign-in-button w-100" type="submit" disabled={reactivationLoading}>
-            {reactivationLoading ? 'Reactivating…' : 'Reactivate account'}
-          </button>
-        </form>
+        </div>
       )}
       <details className="demo-roles"><summary>Need attendee or exhibitor demo access?</summary><span>Attendee: attendee@eventsphere.com / Attendee@123</span><span>Exhibitor: exhibitor@eventsphere.com / Exhibitor@123</span></details>
       <p className="auth-switch">New to EventSphere? <Link to="/register" state={{ from: location.state?.from }}>Create an account</Link></p>

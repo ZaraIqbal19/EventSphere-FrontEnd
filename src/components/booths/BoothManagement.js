@@ -34,6 +34,10 @@ function getExpoTitle(expos, expoId) {
   return expos.find(expo => expo.id === expoId)?.title || 'Unassigned expo';
 }
 
+function isPublishedExpo(expo) {
+  return String(expo.status || '').toLowerCase() === 'published';
+}
+
 function getFloorForm(floor, expos) {
   return floor
     ? { name: floor.name, number: String(floor.number), description: floor.description || '', expoId: floor.expoId }
@@ -123,6 +127,7 @@ export default function BoothManagement({ role, notify }) {
   const [paymentError, setPaymentError] = useState('');
 
   const selectedFloor = floors.find(floor => floor.id === selectedFloorId) || floors[0] || null;
+  const publishedExpos = expos.filter(isPublishedExpo);
 
   useEffect(() => {
     if (!isExhibitor) return undefined;
@@ -429,8 +434,8 @@ export default function BoothManagement({ role, notify }) {
     const formData = new FormData(event.currentTarget);
     const expoId = String(formData.get('expoId') || '');
     const prices = formData.getAll('prices').map(value => Number(value));
-    if (!expos.some(expo => String(expo.id) === expoId)) {
-      notify('Select one of your expos.');
+    if (!publishedExpos.some(expo => String(expo.id) === expoId)) {
+      notify('Select one of your published expos.');
       return;
     }
     if (prices.length !== allocationBooths.length
@@ -454,7 +459,7 @@ export default function BoothManagement({ role, notify }) {
           prices
         );
       }
-      const expoTitle = expos.find(expo => String(expo.id) === expoId)?.title || 'the selected expo';
+      const expoTitle = publishedExpos.find(expo => String(expo.id) === expoId)?.title || 'the selected expo';
       const total = prices.reduce((sum, price) => sum + price, 0);
       notify(`${allocationBooths.length} booth${allocationBooths.length === 1 ? '' : 's'} allocated to ${expoTitle} for ${formatPkr(total)}.`);
       setAllocationBooths([]);
@@ -684,7 +689,7 @@ export default function BoothManagement({ role, notify }) {
       {canManageFloors && allocationBooths.length > 0 && (
         <BoothAllocationModal
           booths={allocationBooths}
-          expos={expos}
+          expos={publishedExpos}
           exposLoading={exposLoading}
           working={allocationWorking}
           onClose={() => setAllocationBooths([])}
@@ -862,7 +867,7 @@ function BoothAllocationModal({ booths, expos, exposLoading, working, onClose, o
         <div className="floor-modal-fields">
           <label className="full">Expo
             <select name="expoId" required defaultValue="" disabled={exposLoading || expos.length === 0}>
-              <option value="" disabled>Select an expo</option>
+              <option value="" disabled>Select a published expo</option>
               {expos.map(expo => <option value={expo.id} key={expo.id}>{expo.title}</option>)}
             </select>
           </label>
@@ -875,7 +880,7 @@ function BoothAllocationModal({ booths, expos, exposLoading, working, onClose, o
         {exposLoading
           ? <p role="status">Loading your expos…</p>
           : expos.length === 0
-            ? <p role="alert">No expos are available for your organizer account.</p>
+            ? <p role="alert">No published expos are available for your organizer account.</p>
             : <p className="bulk-booth-note">Enter each booth price in PKR. Prices are sent to the API as numeric PKR amounts.</p>}
         <div className="floor-modal-actions">
           <button type="button" className="btn btn-light" disabled={working} onClick={onClose}>Cancel</button>

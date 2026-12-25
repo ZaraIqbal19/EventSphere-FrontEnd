@@ -50,6 +50,70 @@ const boothListFrom = response => {
   return booths.map(toBooth);
 };
 
+const allocationFrom = (allocation, related = {}) => {
+  const booth = related.booth || allocation.boothDetails || {};
+  const expo = related.expo || {};
+  const floor = related.floor || {};
+  return {
+    ...allocation,
+    id: toId(allocation._id || allocation.id),
+    expoId: toId(allocation.expoId || expo._id || expo.id),
+    expoTitle: allocation.expoTitle || expo.title || '',
+    boothId: toId(allocation.boothId || booth._id || booth.id),
+    boothNumber: allocation.boothNumber || booth.boothNumber || booth.number || '',
+    boothSize: booth.size || allocation.boothSize || '',
+    floorId: toId(allocation.floorId || booth.floorId || floor._id || floor.id),
+    floorName: allocation.floorName || floor.floorName || '',
+    status: allocation.status || 'Available',
+    notes: allocation.notes || ''
+  };
+};
+
+const allocationListFrom = response => {
+  const data = response?.data || response;
+  const allocations = Array.isArray(data)
+    ? data
+    : data?.AllocatedBooths || data?.allocatedBooths || data?.allocations;
+  if (!Array.isArray(allocations)) {
+    throw new Error('The allocated booths response did not contain an allocation list.');
+  }
+  return allocations.map(allocation => allocationFrom(allocation));
+};
+
+const allocationDetailFrom = response => {
+  const data = response?.data || response;
+  const allocation = data?.Allocation || data?.allocation;
+  if (!allocation) throw new Error('The allocated booth response did not contain its allocation.');
+  return allocationFrom(allocation, {
+    expo: data?.Expo || data?.expo,
+    booth: data?.Booth || data?.booth,
+    floor: data?.Floor || data?.floor
+  });
+};
+
+const toAllocationUpdateBody = updates => {
+  if (!updates || typeof updates !== 'object') {
+    throw new Error('Enter allocation details to update.');
+  }
+  const body = {};
+  if (updates.notes !== undefined) {
+    if (typeof updates.notes !== 'string' || updates.notes.length > 500) {
+      throw new Error('Allocation notes must be 500 characters or fewer.');
+    }
+    body.notes = updates.notes.trim();
+  }
+  if (updates.status !== undefined) {
+    if (!['Available', 'Assigned'].includes(updates.status)) {
+      throw new Error('Choose a valid allocation status.');
+    }
+    body.status = updates.status;
+  }
+  if (Object.keys(body).length === 0) {
+    throw new Error('At least one allocation field is required.');
+  }
+  return body;
+};
+
 const assertOwnedFloor = async floorId => {
   if (!floorId) throw new Error('A floor must be selected.');
   const { data: floor } = await floorApi.get(floorId);
@@ -223,22 +287,67 @@ export const boothApi = {
       { boothIds, prices: amounts }
     );
   },
-  getAllocated: async () => ({
-    data: (await listStore(expoBoothStore)).data.filter(booth => booth.status === 'Allocated')
-  }),
-  getAllocatedForExpo: async expoId => ({
-    data: (await listStore(expoBoothStore)).data.filter(booth => booth.expoId === expoId && booth.status === 'Allocated')
-  }),
+  getAllocated: async () => {
+    if (!isOrganizerSession()) {
+      return { data: (await listStore(expoBoothStore)).data.filter(booth => booth.status === 'Allocated') };
+    }
+    const { data } = await authRequest('GET', `${BASE}/get-all-allocated-booths`);
+    return { data: allocationListFrom(data) };
+  },
+  getAllocatedForExpo: async expoId => {
+    if (!expoId) throw new Error('An expo must be selected.');
+    if (!isOrganizerSession()) {
+      return {
+        data: (await listStore(expoBoothStore)).data
+          .filter(booth => booth.expoId === expoId && booth.status === 'Allocated')
+      };
+    }
+    const { data } = await authRequest(
+      'GET',
+      `${BASE}/get-allocated-booths/${encodeURIComponent(expoId)}`
+    );
+    return { data: allocationListFrom(data) };
+  },
   getAllocatedBooth: async (expoId, boothId) => {
+    if (!expoId || !boothId) throw new Error('An expo and booth must be selected.');
+    if (isOrganizerSession()) {
+      const { data } = await authRequest(
+        'GET',
+        `${BASE}/get-allocated-booth/${encodeURIComponent(expoId)}/${encodeURIComponent(boothId)}`
+      );
+      return { data: allocationDetailFrom(data) };
+    }
     const booths = (await boothApi.getAllocatedForExpo(expoId)).data;
     const booth = booths.find(entry => entry.id === boothId);
     if (!booth) throw Object.assign(new Error('Allocated booth not found'), { status: 404 });
     return { data: booth };
   },
-  updateAllocatedBooth: (_expoId, boothId, data) => updateByBoothNumber(expoBoothStore, boothId, data),
-  deleteAllocatedBooth: async (_expoId, boothId) => {
+  updateAllocatedBooth: async (expoId, boothId, updates) => {
+    if (!expoId || !boothId) throw new Error('An expo and booth must be selected.');
+    const body = toAllocationUpdateBody(updates);
+    if (isOrganizerSession()) {
+      const { data } = await authRequest(
+        'PUT',
+        `${BASE}/update-allocated-booth/${encodeURIComponent(expoId)}/${encodeURIComponent(boothId)}`,
+        body
+      );
+      return { data: allocationDetailFrom(data) };
+    }
+    return updateByBoothNumber(expoBoothStore, boothId, body);
+  },
+  deleteAllocatedBooth: async (expoId, boothId) => {
+    if (!expoId || !boothId) throw new Error('An expo and booth must be selected.');
+    if (isOrganizerSession()) {
+      return authRequest(
+        'DELETE',
+        `${BASE}/delete-allocated-booth/${encodeURIComponent(expoId)}/${encodeURIComponent(boothId)}`
+      );
+    }
     const booths = (await listStore(expoBoothStore)).data;
-    const booth = booths.find(entry => entry.id === boothId || entry.number === boothId || entry.name === boothId);
+    const booth = booths.find(entry => (
+      (entry.id === boothId || entry.number === boothId || entry.name === boothId)
+      && entry.expoId === expoId
+    ));
     if (!booth) throw Object.assign(new Error('Booth not found'), { status: 404 });
     return mockApi.request('delete', expoBoothStore, null, booth.id);
   }

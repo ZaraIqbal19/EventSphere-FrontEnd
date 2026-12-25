@@ -114,6 +114,84 @@ test('uses organizer booth routes, owner-checks floors, and normalizes booth dat
   });
 });
 
+test('uses organizer allocated-booth list, detail, update, and delete routes', async () => {
+  const allocation = {
+    _id: 'allocation-1',
+    expoId: 'expo-1',
+    boothId: 'booth-1',
+    floorId: 'floor-1',
+    boothNumber: 'A01',
+    price: 25000,
+    status: 'Available',
+    notes: 'Corner booth',
+    allocatedAt: '2026-12-20T08:30:00.000Z',
+    updatedAt: '2026-12-20T08:30:00.000Z',
+    expoTitle: 'Tech Expo',
+    floorName: 'Ground Floor',
+    boothDetails: { _id: 'booth-1', boothNumber: 'A01', size: '3m x 3m' }
+  };
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
+    const path = requestPath(url);
+    if (path === '/organizer/get-all-allocated-booths') {
+      return jsonResponse({ AllocatedBooths: [allocation] });
+    }
+    if (path === '/organizer/get-allocated-booths/expo-1') {
+      return jsonResponse({ AllocatedBooths: [allocation] });
+    }
+    if (path === '/organizer/get-allocated-booth/expo-1/booth-1') {
+      return jsonResponse({
+        Expo: { _id: 'expo-1', title: 'Tech Expo' },
+        Allocation: allocation,
+        Booth: { _id: 'booth-1', boothNumber: 'A01', size: '3m x 3m', floorId: 'floor-1' },
+        Floor: { _id: 'floor-1', floorName: 'Ground Floor' }
+      });
+    }
+    if (path === '/organizer/update-allocated-booth/expo-1/booth-1') {
+      return jsonResponse({ Allocation: { ...allocation, notes: 'Updated note' } });
+    }
+    if (path === '/organizer/delete-allocated-booth/expo-1/booth-1') {
+      return jsonResponse({ Message: 'Booth allocation removed successfully' });
+    }
+    throw new Error(`Unexpected request: ${path} (${options.method})`);
+  });
+
+  const listed = await boothApi.getAllocated();
+  const expoAllocations = await boothApi.getAllocatedForExpo('expo-1');
+  const details = await boothApi.getAllocatedBooth('expo-1', 'booth-1');
+  await boothApi.updateAllocatedBooth('expo-1', 'booth-1', { notes: ' Updated note ' });
+  await boothApi.deleteAllocatedBooth('expo-1', 'booth-1');
+
+  expect(listed.data[0]).toMatchObject({
+    id: 'allocation-1',
+    expoId: 'expo-1',
+    expoTitle: 'Tech Expo',
+    boothId: 'booth-1',
+    boothNumber: 'A01',
+    boothSize: '3m x 3m',
+    floorName: 'Ground Floor',
+    price: 25000,
+    status: 'Available'
+  });
+  expect(expoAllocations.data).toHaveLength(1);
+  expect(details.data).toMatchObject({
+    expoTitle: 'Tech Expo',
+    boothNumber: 'A01',
+    boothSize: '3m x 3m',
+    floorName: 'Ground Floor'
+  });
+  expect(fetchMock.mock.calls.map(([url, options]) => [
+    options.method,
+    requestPath(url)
+  ])).toEqual([
+    ['GET', '/organizer/get-all-allocated-booths'],
+    ['GET', '/organizer/get-allocated-booths/expo-1'],
+    ['GET', '/organizer/get-allocated-booth/expo-1/booth-1'],
+    ['PUT', '/organizer/update-allocated-booth/expo-1/booth-1'],
+    ['DELETE', '/organizer/delete-allocated-booth/expo-1/booth-1']
+  ]);
+  expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ notes: 'Updated note' });
+});
+
 test('rejects a booth operation when the floor is not owned', async () => {
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
     jsonResponse({ Message: 'Floor not found.' }, false, 404)

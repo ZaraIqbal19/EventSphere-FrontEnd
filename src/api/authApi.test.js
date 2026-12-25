@@ -299,7 +299,7 @@ test('deactivates the authenticated account through the live auth API', async ()
 test('reactivates an account through the live auth API with its email', async () => {
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
     ok: true,
-    json: async () => ({ Message: 'Account reactivated successfully' })
+    json: async () => ({ Message: 'A verification code has been sent.' })
   });
 
   const response = await authApi.reactivateAccount({ email: ' alex@example.com ' });
@@ -312,7 +312,48 @@ test('reactivates an account through the live auth API with its email', async ()
       body: JSON.stringify({ email: 'alex@example.com' })
     })
   );
-  expect(response.data).toEqual({ message: 'Account reactivated successfully' });
+  expect(response.data).toEqual({ message: 'A verification code has been sent.' });
+});
+
+test('resends an account reactivation OTP through the live auth API', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ Message: 'A new reactivation code has been sent.' })
+  });
+
+  const response = await authApi.resendReactivationOtp({ email: 'alex@example.com' });
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/resend-reactivation-otp',
+    expect.objectContaining({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alex@example.com' })
+    })
+  );
+  expect(response.data).toEqual({ message: 'A new reactivation code has been sent.' });
+});
+
+test('verifies an account reactivation OTP through the live auth API', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ Message: 'Account reactivated successfully.' })
+  });
+
+  const response = await authApi.verifyReactivationOtp({
+    email: 'alex@example.com',
+    otp: ' 123456 '
+  });
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/verify-reactivation-otp',
+    expect.objectContaining({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alex@example.com', otp: '123456' })
+    })
+  );
+  expect(response.data).toEqual({ message: 'Account reactivated successfully.' });
 });
 
 test('updates a profile through the live auth API with the session token', async () => {

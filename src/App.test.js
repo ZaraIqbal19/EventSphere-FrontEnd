@@ -51,9 +51,15 @@ test('public navigation lets visitors sign in before applying as exhibitors', as
   expect(window.location.pathname).toBe('/login');
 });
 
-test('reactivates an account from the sign-in page', async () => {
+test('requests, resends and verifies an account reactivation code from sign-in', async () => {
   const reactivateAccount = jest.spyOn(authApi, 'reactivateAccount').mockResolvedValue({
-    data: { message: 'Account reactivated successfully' }
+    data: { message: 'A verification code has been sent.' }
+  });
+  const resendReactivationOtp = jest.spyOn(authApi, 'resendReactivationOtp').mockResolvedValue({
+    data: { message: 'A new reactivation code has been sent.' }
+  });
+  const verifyReactivationOtp = jest.spyOn(authApi, 'verifyReactivationOtp').mockResolvedValue({
+    data: { message: 'Account reactivated successfully.' }
   });
   window.history.replaceState({}, '', '/login');
   render(<App />);
@@ -61,10 +67,45 @@ test('reactivates an account from the sign-in page', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Deactivated your account? Reactivate it' }));
   const emailInput = screen.getByLabelText('Email address', { selector: '#reactivation-email' });
   fireEvent.change(emailInput, { target: { value: 'alex@example.com' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Reactivate account' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Send reactivation code' }));
 
-  expect(await screen.findByRole('status')).toHaveTextContent('Account reactivated successfully');
+  expect(await screen.findByText('A verification code has been sent.')).toBeInTheDocument();
   expect(reactivateAccount).toHaveBeenCalledWith({ email: 'alex@example.com' });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Resend code' }));
+  expect(await screen.findByText('A new reactivation code has been sent.')).toBeInTheDocument();
+  expect(resendReactivationOtp).toHaveBeenCalledWith({ email: 'alex@example.com' });
+
+  fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Account reactivated successfully.');
+  expect(verifyReactivationOtp).toHaveBeenCalledWith({
+    email: 'alex@example.com',
+    otp: '123456'
+  });
+});
+
+test('allows entering an account reactivation code already received by email', async () => {
+  const verifyReactivationOtp = jest.spyOn(authApi, 'verifyReactivationOtp').mockResolvedValue({
+    data: { message: 'Account reactivated successfully.' }
+  });
+  window.history.replaceState({}, '', '/login');
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Deactivated your account? Reactivate it' }));
+  fireEvent.change(screen.getByLabelText('Email address', { selector: '#reactivation-email' }), {
+    target: { value: 'alex@example.com' }
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Already have a verification code? Enter it' }));
+  fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Account reactivated successfully.');
+  expect(verifyReactivationOtp).toHaveBeenCalledWith({
+    email: 'alex@example.com',
+    otp: '123456'
+  });
 });
 
 test('public navigation opens the exhibitor application for attendees', async () => {
