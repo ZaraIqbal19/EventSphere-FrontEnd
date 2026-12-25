@@ -24,6 +24,8 @@ This repository contains the React frontend; most domain services use the local 
 
 The attendee dashboard has a dedicated exhibitor flow: `/attendee/directory` lists expos, `/attendee/directory/expo/:expoId` lists participating exhibitors, and `/attendee/directory/expo/:expoId/exhibitor/:exhibitorId` displays a public exhibitor profile with optional booth details. These pages use `GET /attendee/expo-exhibitors/:expoId`, `GET /attendee/exhibitor-profile/:exhibitorId`, and `GET /attendee/booths/:boothId`.
 
+The attendee dashboard schedule loads sessions for the selected expo from authenticated `GET /attendee/expo-sessions/:expoId`.
+
 Attendee event discovery uses `GET /attendee/expos` for the event list, `GET /attendee/upcoming-expos` for the dashboard's upcoming events, and `GET /attendee/expos/:expoId` for event details. Event-detail registration uses authenticated `POST /attendee/register-expo/:expoId`, and cancellation uses authenticated `DELETE /attendee/cancel-expo-registration/:expoId`.
 
 ## Mock API

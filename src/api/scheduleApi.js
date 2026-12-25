@@ -35,6 +35,56 @@ const toBody = f => ({
   endTime: new Date(`${f.date}T${f.endTime}`).toISOString()
 });
 
+const toSessionDateTime = (value, date) => {
+  if (!value) return '';
+  return date && /^\d{1,2}:\d{2}(?::\d{2})?$/.test(String(value))
+    ? `${date}T${value}`
+    : value;
+};
+
+const listAttendeeExpoSessions = async expoId => {
+  if (expoId == null || !String(expoId).trim()) throw new Error('A valid expo ID is required.');
+  const { data: response } = await authRequest(
+    'GET',
+    `/attendee/expo-sessions/${encodeURIComponent(String(expoId).trim())}`
+  );
+  const data = response?.data || response;
+  const sessions = Array.isArray(data)
+    ? data
+    : data?.Sessions || data?.sessions || data?.ExpoSessions || data?.expoSessions;
+  if (!Array.isArray(sessions)) {
+    throw new Error('The attendee expo sessions response did not contain a session list.');
+  }
+
+  return {
+    data: sessions.map(session => {
+      const date = session.date ?? session.Date;
+      const startTime = toSessionDateTime(
+        session.startTime ?? session.StartTime ?? session.time ?? session.Time,
+        date
+      );
+      const endTime = toSessionDateTime(session.endTime ?? session.EndTime, date);
+      const id = session._id ?? session.id ?? session.SessionId ?? session.SessionID;
+      if (id == null || !String(id).trim()) throw new Error('An attendee session is missing its ID.');
+      if (!startTime || !endTime || Number.isNaN(new Date(startTime).getTime()) || Number.isNaN(new Date(endTime).getTime())) {
+        throw new Error('An attendee session has an invalid start or end time.');
+      }
+      const speaker = session.speaker ?? session.Speaker;
+      return toUi({
+        ...session,
+        _id: String(id),
+        expoId: session.expoId ?? session.ExpoId ?? session.ExpoID ?? expoId,
+        title: session.title ?? session.Title,
+        topic: session.topic ?? session.Topic ?? session.type ?? session.Type ?? 'Session',
+        speaker: typeof speaker === 'string' ? { name: speaker } : speaker,
+        location: session.location ?? session.Location ?? '',
+        startTime,
+        endTime
+      });
+    })
+  };
+};
+
 const send = async (method, url, body) => {
   try {
     return await authRequest(method, url, body);
@@ -45,6 +95,7 @@ const send = async (method, url, body) => {
 };
 
 export const scheduleApi = {
+  listAttendeeExpoSessions,
   list: async () => {
     if (!isOrganizer()) return mockApi.request('get', 'schedules');
     const { data: expos } = await expoApi.listManaged();

@@ -645,6 +645,138 @@ function Attendees({notify}) {
 }
 
 function Schedule({role,notify}) {
+  if (role === 'attendee') return <AttendeeSchedule notify={notify} />;
+  return <ManagedSchedule role={role} notify={notify} />;
+}
+
+function AttendeeSchedule({ notify }) {
+  const [expos, setExpos] = useState([]);
+  const [selectedExpoId, setSelectedExpoId] = useState('');
+  const [items, setItems] = useState([]);
+  const [selectedDate, setSelectedDate] = useState('');
+  const [exposLoading, setExposLoading] = useState(true);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [expoError, setExpoError] = useState('');
+  const [sessionsError, setSessionsError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    expoApi.list()
+      .then(response => {
+        if (!Array.isArray(response.data)) throw new Error('The attendee expos response did not contain an expo list.');
+        if (active) {
+          setExpos(response.data);
+          setSelectedExpoId(current => current || response.data[0]?.id || '');
+        }
+      })
+      .catch(error => {
+        if (active) setExpoError(error.message || 'Expos could not be loaded.');
+      })
+      .finally(() => {
+        if (active) setExposLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setSessionsError('');
+    if (!selectedExpoId) {
+      setItems([]);
+      setSessionsLoading(false);
+      return () => { active = false; };
+    }
+
+    setItems([]);
+    setSessionsLoading(true);
+    scheduleApi.listAttendeeExpoSessions(selectedExpoId)
+      .then(response => {
+        if (!Array.isArray(response.data)) throw new Error('The attendee expo sessions response did not contain a session list.');
+        if (active) setItems(response.data);
+      })
+      .catch(error => {
+        if (active) setSessionsError(error.message || 'The expo schedule could not be loaded.');
+      })
+      .finally(() => {
+        if (active) setSessionsLoading(false);
+      });
+    return () => { active = false; };
+  }, [selectedExpoId]);
+
+  const selectedExpo = expos.find(expo => expo.id === selectedExpoId);
+  const dates = [...new Set(items.map(item => item.date).filter(Boolean))];
+  const activeDate = selectedDate && dates.includes(selectedDate) ? selectedDate : dates[0] || '';
+  const visibleItems = items.filter(item => !activeDate || item.date === activeDate);
+  const toggleBookmark = item => {
+    let bookmarks = [];
+    try {
+      bookmarks = JSON.parse(localStorage.getItem('eventsphere_session_bookmarks') || '[]');
+    } catch {
+      bookmarks = [];
+    }
+    const exists = bookmarks.some(bookmark => bookmark.id === item.id);
+    const next = exists ? bookmarks.filter(bookmark => bookmark.id !== item.id) : [...bookmarks, item];
+    localStorage.setItem('eventsphere_session_bookmarks', JSON.stringify(next));
+    notify(exists ? 'Session bookmark removed' : 'Session bookmarked');
+  };
+
+  return (
+    <>
+      <PageHeading eyebrow="Agenda" title="Event schedule" />
+      {expoError && <p role="alert">{expoError}</p>}
+      {!expoError && (
+        <div className="schedule-toolbar panel">
+          <label>
+            Expo
+            <select
+              aria-label="Select expo"
+              value={selectedExpoId}
+              onChange={event => { setSelectedExpoId(event.target.value); setSelectedDate(''); }}
+              disabled={exposLoading || expos.length === 0}
+            >
+              {expos.length === 0 && <option value="">No expos available</option>}
+              {expos.map(expo => <option key={expo.id} value={expo.id}>{expo.title}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      {exposLoading || sessionsLoading
+        ? <p role="status">Loading schedule…</p>
+        : sessionsError
+          ? <p role="alert">{sessionsError}</p>
+          : expos.length === 0
+            ? <div className="empty-state panel">No expos are available.</div>
+            : selectedExpoId
+              ? <div className="schedule-layout">
+                <aside className="date-list panel">
+                  {dates.map(date => {
+                    const dateValue = new Date(`${date}T12:00:00`);
+                    return (
+                      <button type="button" className={date === activeDate ? 'active' : ''} key={date} onClick={() => setSelectedDate(date)}>
+                        <b>{Number.isNaN(dateValue.getTime()) ? date : String(dateValue.getDate()).padStart(2, '0')}</b>
+                        <span>{Number.isNaN(dateValue.getTime()) ? '' : dateValue.toLocaleDateString(undefined, { month: 'short' })}<br />Day</span>
+                      </button>
+                    );
+                  })}
+                  {dates.length === 0 && <p className="empty-table">No sessions scheduled for {selectedExpo?.title || 'this expo'}.</p>}
+                </aside>
+                <div className="timeline panel">
+                  {visibleItems.map(item => (
+                    <article key={item.id}>
+                      <time>{item.time}<small>{item.endTime}</small></time>
+                      <span className={`timeline-dot ${item.type.toLowerCase()}`} />
+                      <div><span className="session-type">{item.type}</span><h3>{item.title}</h3><p>{item.location} · {item.speaker}</p></div>
+                      <button className="btn btn-outline-dark" type="button" onClick={() => toggleBookmark(item)}><FiBookmark /> Save</button>
+                    </article>
+                  ))}
+                </div>
+              </div>
+              : <div className="empty-state panel">Select an expo to view its schedule.</div>}
+    </>
+  );
+}
+
+function ManagedSchedule({role,notify}) {
   const [items,setItems]=useState([]);
   const [expos,setExpos]=useState([]);
   const [selectedExpoId,setSelectedExpoId]=useState('');

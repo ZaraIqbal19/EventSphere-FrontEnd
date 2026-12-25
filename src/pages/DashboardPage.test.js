@@ -5,6 +5,7 @@ import { attendeeApi } from '../api/attendeeApi';
 import { exhibitorApi } from '../api/exhibitorApi';
 import { expoApi } from '../api/expoApi';
 import { notificationApi } from '../api/notificationApi';
+import { scheduleApi } from '../api/scheduleApi';
 import { useAuth } from '../context/AuthContext';
 import { BoothFloorProvider } from '../context/BoothFloorContext';
 import { getDashboardModule, getOrganizerSummaryMetrics, validateExpoForm } from './DashboardPage';
@@ -202,6 +203,57 @@ test('loads expo exhibitors, opens their profiles, and loads their booth details
   expect(await screen.findByText('A12')).toBeInTheDocument();
   expect(getExhibitorProfile).toHaveBeenCalledWith('exhibitor-1');
   expect(getBoothDetails).toHaveBeenCalledWith('booth-1');
+});
+
+test('loads the attendee schedule per selected expo and saves a session bookmark', async () => {
+  useAuth.mockReturnValue({
+    user: { role: 'attendee', name: 'Alex Carter', email: 'alex@example.com' },
+    logout: jest.fn(),
+    updateUser: jest.fn(),
+    getExhibitorStatus: jest.fn().mockResolvedValue('none'),
+    isAuthenticated: true
+  });
+  expoApi.list.mockResolvedValue({
+    data: [
+      { id: 'expo-1', title: 'Technology Expo' },
+      { id: 'expo-2', title: 'Design Expo' }
+    ]
+  });
+  const listAttendeeExpoSessions = jest.spyOn(scheduleApi, 'listAttendeeExpoSessions')
+    .mockImplementation(expoId => Promise.resolve({
+      data: [{
+        id: `session-${expoId}`,
+        expoId,
+        title: expoId === 'expo-1' ? 'Opening keynote' : 'Design keynote',
+        type: 'Keynote',
+        speaker: 'Jordan Lee',
+        location: 'Main stage',
+        date: '2027-03-15',
+        time: '09:00',
+        endTime: '10:00'
+      }]
+    }));
+  localStorage.removeItem('eventsphere_session_bookmarks');
+
+  render(
+    <MemoryRouter
+      initialEntries={['/attendee/schedule']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  expect(await screen.findByRole('heading', { name: 'Opening keynote' })).toBeInTheDocument();
+  expect(listAttendeeExpoSessions).toHaveBeenCalledWith('expo-1');
+  fireEvent.change(screen.getByLabelText('Select expo'), { target: { value: 'expo-2' } });
+  expect(await screen.findByRole('heading', { name: 'Design keynote' })).toBeInTheDocument();
+  expect(listAttendeeExpoSessions).toHaveBeenCalledWith('expo-2');
+  fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+  expect(JSON.parse(localStorage.getItem('eventsphere_session_bookmarks'))[0]).toMatchObject({
+    id: 'session-expo-2',
+    title: 'Design keynote'
+  });
 });
 
 test('create expo form disables past dates, requires end date after start, and uses PKR statuses', async () => {
