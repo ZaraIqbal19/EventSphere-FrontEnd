@@ -3,9 +3,13 @@ import { createService } from './serviceFactory';
 import { mockApi } from './mockApi';
 
 const BASE = '/organizer';
+const COMPANY_DETAILS_PATH = '/exhibitor/company-details';
 const service = createService('exhibitors');
 const testRequest = (method, data, id) => mockApi.request(method, 'auth', data, id);
 const toUiStatus = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' };
+
+const getCompanyDetails = () => authRequest('GET', COMPANY_DETAILS_PATH);
+const updateCompanyDetails = details => authRequest('PUT', COMPANY_DETAILS_PATH, details);
 
 const toApplication = app => ({
   id: app._id,
@@ -50,6 +54,8 @@ export const exhibitorApi = {
   ...service,
   list: () => mockApi.request('get', 'exhibitors'),
   getMyApplication: () => testRequest('get-my-exhibitor-application'),
+  getCompanyDetails,
+  updateCompanyDetails,
   getApplications,
   approveApplication: requestId => review(requestId, 'approve'),
   rejectApplication: requestId => review(requestId, 'reject'),

@@ -1,20 +1,27 @@
+import { authRequest } from './apiClient';
 import { mockApi } from './mockApi';
 
-function updateProfilePicture(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const profilePicture = String(reader.result);
-        localStorage.setItem('eventsphere_profile_picture', profilePicture);
-        resolve({ data: { profilePicture } });
-      } catch (error) {
-        reject(error);
-      }
-    };
-    reader.onerror = () => reject(reader.error || new Error('The profile picture could not be read.'));
-    reader.readAsDataURL(file);
-  });
+const PROFILE_PICTURE_UPDATE_PATH = '/attendee/update-profile-picture';
+const PROFILE_PICTURE_DELETE_PATH = '/attendee/delete-profile-picture';
+
+async function updateProfilePicture(file) {
+  const formData = new FormData();
+  formData.append('profilePicture', file);
+  const { data } = await authRequest('PUT', PROFILE_PICTURE_UPDATE_PATH, formData);
+  const response = data?.data || data;
+  const profilePicture = typeof response === 'string'
+    ? response
+    : response?.profilePicture
+      || response?.ProfilePicture
+      || response?.url
+      || response?.Url
+      || response?.user?.profilePicture
+      || response?.User?.ProfilePicture;
+
+  if (typeof profilePicture !== 'string' || !profilePicture) {
+    throw new Error('The upload response did not include the profile picture URL.');
+  }
+  return { data: { profilePicture } };
 }
 
 export const attendeeApi = {
@@ -36,13 +43,6 @@ export const attendeeApi = {
   getSummary: async () => ({ data: { total: (await mockApi.request('get', 'attendees')).data.length } }),
   uploadProfilePicture: updateProfilePicture,
   updateProfilePicture,
-  deleteProfilePicture: () => {
-    localStorage.removeItem('eventsphere_profile_picture');
-    return Promise.resolve({ data: { profilePicture: '' } });
-  },
-  getActivitySummary: async () => ({
-    data: {
-      registrations: (await mockApi.request('get', 'bookings')).data.length
-    }
-  })
+  deleteProfilePicture: () => authRequest('DELETE', PROFILE_PICTURE_DELETE_PATH),
+  getActivitySummary: () => authRequest('GET', '/attendee/activity-summary')
 };

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { analyticsApi } from '../api/analyticsApi';
+import { exhibitorApi } from '../api/exhibitorApi';
 import { expoApi } from '../api/expoApi';
 import { notificationApi } from '../api/notificationApi';
 import { useAuth } from '../context/AuthContext';
@@ -56,6 +57,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.restoreAllMocks();
   jest.clearAllMocks();
 });
 
@@ -250,6 +252,55 @@ test('opens edit form from the expo list when the backend detail route is missin
   expect(await screen.findByRole('heading', { name: 'Edit expo' })).toBeInTheDocument();
   expect(screen.getByLabelText('Event title')).toHaveValue('Existing Expo');
   expect(expoApi.getManaged).toHaveBeenCalledWith('expo-1');
+});
+
+test('loads and saves the exhibitor company profile through the company-details API', async () => {
+  const updateUser = jest.fn();
+  const getCompanyDetails = jest.spyOn(exhibitorApi, 'getCompanyDetails').mockResolvedValue({
+    data: {
+      companyName: 'Northstar Events',
+      contactPerson: 'Alex Carter',
+      email: 'alex@example.com',
+      description: 'Event production',
+      products: 'Stage and lighting'
+    }
+  });
+  const updateCompanyDetails = jest.spyOn(exhibitorApi, 'updateCompanyDetails').mockResolvedValue({ data: {} });
+  useAuth.mockReturnValue({
+    user: { role: 'exhibitor', name: 'Alex Carter', email: 'alex@example.com' },
+    logout: jest.fn(),
+    updateUser,
+    applyExhibitor: jest.fn(),
+    isAuthenticated: true,
+    refreshProfile: jest.fn().mockResolvedValue({})
+  });
+
+  render(
+    <MemoryRouter
+      initialEntries={['/exhibitor/profile']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  expect(await screen.findByDisplayValue('Northstar Events')).toBeInTheDocument();
+  expect(getCompanyDetails).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByLabelText('Products and services'), { target: { value: 'Lighting systems' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Save changes' }).closest('form'));
+
+  await waitFor(() => {
+    expect(updateCompanyDetails).toHaveBeenCalledWith({
+      company: 'Northstar Events',
+      name: 'Alex Carter',
+      description: 'Event production',
+      products: 'Lighting systems'
+    });
+  });
+  expect(updateUser).toHaveBeenCalledWith(expect.objectContaining({
+    company: 'Northstar Events',
+    products: 'Lighting systems'
+  }));
 });
 
 test('edit form disables past dates and preserves the Completed status option', async () => {

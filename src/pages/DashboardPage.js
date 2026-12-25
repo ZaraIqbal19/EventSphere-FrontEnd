@@ -766,25 +766,55 @@ function Profile({user,updateUser,notify}) {
 }
 
 function ExhibitorProfile({user,updateUser,notify}) {
-  const { updateProfile } = useAuth();
-  const [form,setForm]=useState({company:user.company||'Nova Exhibitions',contact:user.name,email:user.email,description:'Enterprise AI and immersive event technology.',products:'AI platforms, Smart kiosks'});
+  const [form,setForm]=useState({company:user.companyName||user.company||'',contact:user.name||'',email:user.email||'',description:user.description||'',products:user.products||''});
   const [logo,setLogo]=useState(user.logo||'');
   const [logoError,setLogoError]=useState('');
   const [readingLogo,setReadingLogo]=useState(false);
   const [savingProfile,setSavingProfile]=useState(false);
   const [profileError,setProfileError]=useState('');
+  const [companyDetailsError,setCompanyDetailsError]=useState('');
   const [changeEmailOpen,setChangeEmailOpen]=useState(false);
   const logoInput=useRef(null);
+  const companyDetailsLoaded=useRef(false);
   useEffect(() => {
+    if (companyDetailsLoaded.current) {
+      setForm(current => ({...current,email:user.email||current.email}));
+      return;
+    }
     setForm({
-      company: user.company || 'Nova Exhibitions',
-      contact: user.name,
-      email: user.email,
-      description: user.description || 'Enterprise AI and immersive event technology.',
-      products: user.products || 'AI platforms, Smart kiosks'
+      company: user.companyName || user.company || '',
+      contact: user.name || '',
+      email: user.email || '',
+      description: user.description || '',
+      products: user.products || ''
     });
     setLogo(user.logo || '');
-  }, [user.company, user.name, user.email, user.description, user.products, user.logo]);
+  }, [user.companyName, user.company, user.name, user.email, user.description, user.products, user.logo]);
+  useEffect(() => {
+    let active = true;
+    exhibitorApi.getCompanyDetails()
+      .then(({data}) => {
+        const details = data?.CompanyDetails || data?.companyDetails || data?.data || data;
+        if (!details || typeof details !== 'object' || Array.isArray(details)) {
+          throw new Error('Company details response did not contain a company profile.');
+        }
+        if (!active) return;
+        companyDetailsLoaded.current = true;
+        setForm(current => ({
+          company: details.companyName || details.CompanyName || details.company || current.company,
+          contact: details.contactPerson || details.ContactPerson || details.name || current.contact,
+          email: details.email || details.Email || current.email,
+          description: details.description || details.Description || current.description,
+          products: details.products || details.Products || current.products
+        }));
+      })
+      .catch(error => {
+        if (active) setCompanyDetailsError(error?.message || 'Company details could not be loaded.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const initials=form.company.trim().slice(0,2).toUpperCase()||'CO';
   const uploadLogo=event=>{
     const file=event.target.files?.[0];
@@ -827,8 +857,15 @@ function ExhibitorProfile({user,updateUser,notify}) {
     setProfileError('');
     setSavingProfile(true);
     try{
-      await updateProfile({
+      await exhibitorApi.updateCompanyDetails({
         company:form.company.trim(),
+        name:form.contact.trim(),
+        description:form.description.trim(),
+        products:form.products.trim()
+      });
+      updateUser({
+        company:form.company.trim(),
+        companyName:form.company.trim(),
         name:form.contact.trim(),
         description:form.description.trim(),
         products:form.products.trim()
@@ -861,6 +898,7 @@ function ExhibitorProfile({user,updateUser,notify}) {
           <label>Products and services<input value={form.products} onChange={e=>setForm({...form,products:e.target.value})}/></label>
           <label className="full">Company description<textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
         </div>
+        {companyDetailsError&&<p role="alert">Company details could not be loaded: {companyDetailsError}</p>}
         {profileError&&<p role="alert">{profileError}</p>}
         <div className="dialog-actions">
           <button className="btn btn-dark" disabled={savingProfile}>{savingProfile?'Saving…':'Save changes'}</button>
