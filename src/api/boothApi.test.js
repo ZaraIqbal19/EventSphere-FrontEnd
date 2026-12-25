@@ -44,6 +44,8 @@ test('uses organizer booth routes, owner-checks floors, and normalizes booth dat
       return jsonResponse({ Booth: { ...savedBooth, notes: 'Updated' } });
     }
     if (path === '/organizer/delete-booth/floor-1/booth-1') return jsonResponse({ Message: 'Deleted' });
+    if (path === '/organizer/allocate-booth/expo-1/booth-1') return jsonResponse({ Message: 'Allocated' });
+    if (path === '/organizer/allocate-multiple-booths/expo-1/') return jsonResponse({ Message: 'Allocated' });
     throw new Error(`Unexpected request: ${path} (${options.method})`);
   });
 
@@ -72,6 +74,8 @@ test('uses organizer booth routes, owner-checks floors, and normalizes booth dat
     notes: ' Updated '
   });
   await boothApi.deleteBooth('floor-1', 'booth-1');
+  await boothApi.allocate('expo-1', 'booth-1', 12500);
+  await boothApi.allocateMultiple('expo-1', ['booth-1', 'booth-2'], [12500, 22500]);
 
   const calls = fetchMock.mock.calls.map(([url, options]) => ({
     path: requestPath(url),
@@ -89,7 +93,9 @@ test('uses organizer booth routes, owner-checks floors, and normalizes booth dat
     ['GET', '/organizer/get-floor/floor-1'],
     ['PUT', '/organizer/update-booth/floor-1/booth-1'],
     ['GET', '/organizer/get-floor/floor-1'],
-    ['DELETE', '/organizer/delete-booth/floor-1/booth-1']
+    ['DELETE', '/organizer/delete-booth/floor-1/booth-1'],
+    ['POST', '/organizer/allocate-booth/expo-1/booth-1'],
+    ['POST', '/organizer/allocate-multiple-booths/expo-1/']
   ]);
   expect(calls[6].body).toEqual({
     boothNumber: 'A02',
@@ -100,6 +106,11 @@ test('uses organizer booth routes, owner-checks floors, and normalizes booth dat
     boothNumber: 'A01',
     size: '3m x 3m',
     notes: 'Updated'
+  });
+  expect(calls[11].body).toEqual({ price: 12500 });
+  expect(calls[12].body).toEqual({
+    boothIds: ['booth-1', 'booth-2'],
+    prices: [12500, 22500]
   });
 });
 

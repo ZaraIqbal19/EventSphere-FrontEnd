@@ -22,6 +22,8 @@ jest.mock('../../api/boothApi', () => ({
     createMultipleInFloor: jest.fn().mockImplementation((_floorId, booths) => Promise.resolve({
       data: booths.map((booth, index) => ({ ...booth, id: `bulk-${index}` }))
     })),
+    allocate: jest.fn().mockResolvedValue({ data: { Message: 'Booth allocated.' } }),
+    allocateMultiple: jest.fn().mockResolvedValue({ data: { Message: 'Booths allocated.' } }),
     beginDemoBooking: jest.fn(),
     payDemoBooking: jest.fn(),
     cancelDemoBooking: jest.fn()
@@ -157,6 +159,42 @@ test('opens booth details from the card even if the detail request fails', async
   const details = await screen.findByRole('dialog', { name: 'Booth A01' });
   expect(within(details).getByDisplayValue('Available')).toBeInTheDocument();
   await waitFor(() => expect(notify).toHaveBeenCalledWith('Details could not be loaded.'));
+});
+
+test('organizer allocates one booth to an expo with a PKR price', async () => {
+  const notify = renderBoothManagement('organizer');
+
+  fireEvent.click(screen.getByRole('button', { name: 'View booth A01' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Allocate to Expo' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Allocate booth A01' });
+  fireEvent.change(within(dialog).getByLabelText('Expo'), { target: { value: 'e2' } });
+  fireEvent.change(within(dialog).getByLabelText('Price for booth A01 (PKR)'), { target: { value: '25000' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Allocate booth' }));
+
+  await waitFor(() => expect(boothApi.allocate).toHaveBeenCalledWith('e2', 'booth-a01', 25000));
+  expect(notify).toHaveBeenCalledWith(expect.stringContaining('PKR'));
+});
+
+test('organizer allocates multiple selected booths with per-booth PKR prices', async () => {
+  const notify = renderBoothManagement('organizer');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Select booths to allocate' }));
+  fireEvent.click(screen.getByLabelText('Select booth A01 for allocation'));
+  fireEvent.click(screen.getByLabelText('Select booth A05 for allocation'));
+  fireEvent.click(screen.getByRole('button', { name: 'Allocate selected (2)' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Allocate 2 booths' });
+  fireEvent.change(within(dialog).getByLabelText('Expo'), { target: { value: 'e3' } });
+  fireEvent.change(within(dialog).getByLabelText('Price for booth A01 (PKR)'), { target: { value: '25000' } });
+  fireEvent.change(within(dialog).getByLabelText('Price for booth A05 (PKR)'), { target: { value: '35000' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Allocate 2 booths' }));
+
+  await waitFor(() => expect(boothApi.allocateMultiple).toHaveBeenCalledWith(
+    'e3',
+    ['booth-a01', 'booth-a05'],
+    [25000, 35000]
+  ));
+  expect(notify).toHaveBeenCalledWith(expect.stringContaining('PKR'));
 });
 
 test('organizer can add multiple sequential booths and duplicate numbers are blocked', async () => {

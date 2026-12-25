@@ -322,6 +322,26 @@
   gap: 13px;
 }
 
+.booth-allocation-select {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.booth-allocation-select > label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: .8rem;
+}
+
+.booth-allocation-select input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
 .floor-booth-card {
   display: flex;
   min-width: 0;

@@ -66,6 +66,14 @@ const toApiBooth = booth => {
   return { boothNumber, size, notes };
 };
 
+const toAllocationPrice = price => {
+  const amount = Number(price);
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new Error('Booth allocation price must be a valid non-negative PKR amount.');
+  }
+  return amount;
+};
+
 const createOnServer = async (floorId, booth) => {
   const { data: response } = await authRequest(
     'POST',
@@ -177,10 +185,44 @@ export const boothApi = {
     return mockApi.request('delete', boothStore, null, booth.id);
   },
   assignInExpo: (_expoId, boothId, data) => updateByBoothNumber(boothStore, boothId, { ...data, status: 'Booked' }),
-  allocate: (_expoId, boothId) => updateByBoothNumber(expoBoothStore, boothId, { status: 'Allocated' }),
-  allocateMultiple: async (expoId, boothIds) => ({
-    data: await Promise.all(boothIds.map(boothId => boothApi.allocate(expoId, boothId)))
-  }),
+  allocate: async (expoId, boothId, price) => {
+    if (!expoId || !boothId) throw new Error('An expo and booth must be selected.');
+    const amount = toAllocationPrice(price);
+    if (!isOrganizerSession()) {
+      return updateByBoothNumber(expoBoothStore, boothId, {
+        status: 'Allocated',
+        expoId,
+        price: amount
+      });
+    }
+    return authRequest(
+      'POST',
+      `${BASE}/allocate-booth/${encodeURIComponent(expoId)}/${encodeURIComponent(boothId)}`,
+      { price: amount }
+    );
+  },
+  allocateMultiple: async (expoId, boothIds, prices) => {
+    if (!expoId) throw new Error('An expo must be selected.');
+    if (!Array.isArray(boothIds) || boothIds.length === 0) {
+      throw new Error('Select at least one booth to allocate.');
+    }
+    if (!Array.isArray(prices) || prices.length !== boothIds.length) {
+      throw new Error('Enter a PKR price for every selected booth.');
+    }
+    const amounts = prices.map(toAllocationPrice);
+    if (!isOrganizerSession()) {
+      return {
+        data: await Promise.all(boothIds.map((boothId, index) => (
+          boothApi.allocate(expoId, boothId, amounts[index])
+        )))
+      };
+    }
+    return authRequest(
+      'POST',
+      `${BASE}/allocate-multiple-booths/${encodeURIComponent(expoId)}/`,
+      { boothIds, prices: amounts }
+    );
+  },
   getAllocated: async () => ({
     data: (await listStore(expoBoothStore)).data.filter(booth => booth.status === 'Allocated')
   }),

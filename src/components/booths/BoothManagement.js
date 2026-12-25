@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FiEdit2, FiLayers, FiMapPin, FiPlus, FiSearch, FiTrash2, FiX } from 'react-icons/fi';
+import { FiCheck, FiEdit2, FiLayers, FiMapPin, FiPlus, FiSearch, FiTrash2, FiX } from 'react-icons/fi';
 import ConfirmDialog from '../common/ConfirmDialog';
 import { useBoothFloorPlan } from '../../context/BoothFloorContext';
 import { boothApi } from '../../api/boothApi';
@@ -17,6 +17,13 @@ const formatPrice = price => new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
   maximumFractionDigits: 0
+}).format(Number(price) || 0);
+
+const formatPkr = price => new Intl.NumberFormat('en-PK', {
+  style: 'currency',
+  currency: 'PKR',
+  currencyDisplay: 'code',
+  maximumFractionDigits: 2
 }).format(Number(price) || 0);
 
 function getStatusClass(status) {
@@ -68,12 +75,29 @@ export default function BoothManagement({ role, notify }) {
   } = useBoothFloorPlan();
   const canManageFloors = role === 'organizer';
   const isExhibitor = role === 'exhibitor';
-  const [expos, setExpos] = useState(mockExpos);
+  const [expos, setExpos] = useState(
+    role === 'organizer' && process.env.NODE_ENV !== 'test' ? [] : mockExpos
+  );
+  const [exposLoading, setExposLoading] = useState(
+    role === 'organizer' && process.env.NODE_ENV !== 'test'
+  );
   useEffect(() => {
     if (role !== 'organizer' || process.env.NODE_ENV === 'test') return;
+    let active = true;
+    setExposLoading(true);
     expoApi.listManaged()
-      .then(response => setExpos(response.data))
-      .catch(error => notify(error?.message || 'Expos could not be loaded.'));
+      .then(response => {
+        if (!Array.isArray(response.data)) throw new Error('The expo response did not contain an expo list.');
+        if (active) setExpos(response.data);
+      })
+      .catch(error => {
+        if (active) {
+          setExpos([]);
+          notify(error?.message || 'Expos could not be loaded.');
+        }
+      })
+      .finally(() => { if (active) setExposLoading(false); });
+    return () => { active = false; };
   }, [role]); // eslint-disable-line react-hooks/exhaustive-deps
   const [selectedFloorId, setSelectedFloorId] = useState(floors[0]?.id || '');
   const [search, setSearch] = useState('');
@@ -86,6 +110,10 @@ export default function BoothManagement({ role, notify }) {
   const [boothDetails, setBoothDetails] = useState(null);
   const [boothToEdit, setBoothToEdit] = useState(null);
   const [boothToDelete, setBoothToDelete] = useState(null);
+  const [allocationSelectionMode, setAllocationSelectionMode] = useState(false);
+  const [selectedBoothIds, setSelectedBoothIds] = useState([]);
+  const [allocationBooths, setAllocationBooths] = useState([]);
+  const [allocationWorking, setAllocationWorking] = useState(false);
   const [applicationStatus, setApplicationStatus] = useState(isExhibitor ? 'Loading' : '');
   const [bookingPayment, setBookingPayment] = useState(null);
   const [checkoutStep, setCheckoutStep] = useState('summary');
@@ -125,6 +153,7 @@ export default function BoothManagement({ role, notify }) {
   const floorBooths = selectedFloor
     ? booths.filter(booth => booth.floorId === selectedFloor.id)
     : [];
+  const selectedBooths = floorBooths.filter(booth => selectedBoothIds.includes(booth.id));
   const floorCapacityValue = Number(selectedFloor?.maxBooths);
   const floorCapacity = Number.isFinite(floorCapacityValue) ? floorCapacityValue : 30;
   const floorAtCapacity = Boolean(selectedFloor) && floorBooths.length >= floorCapacity;
@@ -148,6 +177,12 @@ export default function BoothManagement({ role, notify }) {
       return false;
     }
     return true;
+  };
+
+  const toggleBoothSelection = boothId => {
+    setSelectedBoothIds(current => current.includes(boothId)
+      ? current.filter(id => id !== boothId)
+      : [...current, boothId]);
   };
 
   const saveFloor = async event => {
@@ -342,6 +377,7 @@ export default function BoothManagement({ role, notify }) {
     setBoothDetails(booth);
     try {
       const response = await boothApi.getBoothFromFloor(selectedFloor.id, booth.id);
+      if (!response?.data) throw new Error('Booth details could not be loaded.');
       setBoothDetails(current => current?.id === booth.id ? response.data : current);
     } catch (error) {
       notify(error?.message || 'Booth details could not be loaded.');
@@ -384,6 +420,50 @@ export default function BoothManagement({ role, notify }) {
     } catch (error) {
       setBoothToDelete(null);
       notify(error?.message || 'Booth could not be removed.');
+    }
+  };
+
+  const submitAllocation = async event => {
+    event.preventDefault();
+    if (!canManageFloors || allocationWorking || allocationBooths.length === 0) return;
+    const formData = new FormData(event.currentTarget);
+    const expoId = String(formData.get('expoId') || '');
+    const prices = formData.getAll('prices').map(value => Number(value));
+    if (!expos.some(expo => String(expo.id) === expoId)) {
+      notify('Select one of your expos.');
+      return;
+    }
+    if (prices.length !== allocationBooths.length
+      || prices.some(price => !Number.isFinite(price) || price < 0)) {
+      notify('Enter a valid non-negative PKR price for every selected booth.');
+      return;
+    }
+    if (allocationBooths.some(booth => booth.status !== 'Available')) {
+      notify('Only available booths can be allocated.');
+      return;
+    }
+
+    setAllocationWorking(true);
+    try {
+      if (allocationBooths.length === 1) {
+        await boothApi.allocate(expoId, allocationBooths[0].id, prices[0]);
+      } else {
+        await boothApi.allocateMultiple(
+          expoId,
+          allocationBooths.map(booth => booth.id),
+          prices
+        );
+      }
+      const expoTitle = expos.find(expo => String(expo.id) === expoId)?.title || 'the selected expo';
+      const total = prices.reduce((sum, price) => sum + price, 0);
+      notify(`${allocationBooths.length} booth${allocationBooths.length === 1 ? '' : 's'} allocated to ${expoTitle} for ${formatPkr(total)}.`);
+      setAllocationBooths([]);
+      setSelectedBoothIds([]);
+      setAllocationSelectionMode(false);
+    } catch (error) {
+      notify(error?.message || 'Booth allocation failed.');
+    } finally {
+      setAllocationWorking(false);
     }
   };
 
@@ -445,7 +525,11 @@ export default function BoothManagement({ role, notify }) {
                   aria-selected={selectedFloor?.id === floor.id}
                   className={`floor-tab ${selectedFloor?.id === floor.id ? 'active' : ''}`}
                   key={floor.id}
-                  onClick={() => setSelectedFloorId(floor.id)}
+                  onClick={() => {
+                    setSelectedFloorId(floor.id);
+                    setAllocationSelectionMode(false);
+                    setSelectedBoothIds([]);
+                  }}
                 >
                   <span className="floor-tab-icon"><FiMapPin /></span>
                   <span className="floor-tab-copy"><strong>{floor.name}</strong><small>{getExpoTitle(expos, floor.expoId)} · Floor {floor.number}</small></span>
@@ -469,6 +553,39 @@ export default function BoothManagement({ role, notify }) {
                     <button type="button" className="floor-icon-button danger" aria-label={`Delete ${selectedFloor.name}`} onClick={() => setFloorToDelete(selectedFloor)}><FiTrash2 /> Delete</button>
                     <button type="button" className="floor-icon-button" disabled={floorAtCapacity} onClick={() => setMultipleBoothsDialogOpen(true)}><FiLayers /> Add Multiple Booths</button>
                     <button type="button" className="btn btn-dark" disabled={floorAtCapacity} onClick={() => setBoothDialogOpen(true)}><FiPlus /> Add Booth</button>
+                    {!allocationSelectionMode ? (
+                      <button
+                        type="button"
+                        className="floor-icon-button"
+                        onClick={() => {
+                          setSelectedBoothIds([]);
+                          setAllocationSelectionMode(true);
+                        }}
+                      >
+                        <FiCheck /> Select booths to allocate
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="floor-icon-button"
+                          disabled={selectedBooths.length === 0}
+                          onClick={() => setAllocationBooths(selectedBooths)}
+                        >
+                          Allocate selected ({selectedBooths.length})
+                        </button>
+                        <button
+                          type="button"
+                          className="floor-icon-button"
+                          onClick={() => {
+                            setAllocationSelectionMode(false);
+                            setSelectedBoothIds([]);
+                          }}
+                        >
+                          Cancel selection
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -497,8 +614,9 @@ export default function BoothManagement({ role, notify }) {
 
               {filteredBooths.length > 0 ? (
                 <div className="floor-booth-grid">
-                  {filteredBooths.map(booth => (
-                    <BoothCard
+                  {filteredBooths.map(booth => {
+                    const card = (
+                      <BoothCard
                       booth={booth}
                       floorName={selectedFloor.name}
                       role={role}
@@ -507,8 +625,24 @@ export default function BoothManagement({ role, notify }) {
                       onSelect={() => isExhibitor && applicationStatus === 'Approved'
                         ? setBoothToReserve(booth)
                         : viewBoothDetails(booth)}
-                    />
-                  ))}
+                      />
+                    );
+                    return allocationSelectionMode && canManageFloors ? (
+                      <div className="booth-allocation-select" key={booth.id}>
+                        <label>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select booth ${booth.number} for allocation`}
+                            checked={selectedBoothIds.includes(booth.id)}
+                            disabled={booth.status !== 'Available'}
+                            onChange={() => toggleBoothSelection(booth.id)}
+                          />
+                          <span>{booth.status === 'Available' ? 'Select for allocation' : 'Unavailable for allocation'}</span>
+                        </label>
+                        {card}
+                      </div>
+                    ) : card;
+                  })}
                 </div>
               ) : (
                 <div className="floor-empty-state">
@@ -545,6 +679,16 @@ export default function BoothManagement({ role, notify }) {
           defaults={bulkBoothDefaults}
           onClose={() => setMultipleBoothsDialogOpen(false)}
           onSubmit={saveMultipleBooths}
+        />
+      )}
+      {canManageFloors && allocationBooths.length > 0 && (
+        <BoothAllocationModal
+          booths={allocationBooths}
+          expos={expos}
+          exposLoading={exposLoading}
+          working={allocationWorking}
+          onClose={() => setAllocationBooths([])}
+          onSubmit={submitAllocation}
         />
       )}
       {floorToDelete && (
@@ -586,6 +730,12 @@ export default function BoothManagement({ role, notify }) {
           canEdit={canManageFloors}
           onEdit={() => { setBoothToEdit(boothDetails); setBoothDetails(null); }}
           onDelete={() => setBoothToDelete(boothDetails)}
+          onAllocate={boothDetails.status === 'Available'
+            ? () => {
+              setAllocationBooths([boothDetails]);
+              setBoothDetails(null);
+            }
+            : null}
           onClose={() => setBoothDetails(null)}
         />
       )}
@@ -656,7 +806,7 @@ function BoothCard({ booth, floorName, role, canBook, onSelect }) {
   );
 }
 
-function BoothDetailsModal({ booth, floorName, canEdit, onEdit, onDelete, onClose }) {
+function BoothDetailsModal({ booth, floorName, canEdit, onEdit, onDelete, onAllocate, onClose }) {
   return (
     <div className="floor-modal-backdrop" role="presentation" onMouseDown={onClose}>
       <div className="floor-modal" role="dialog" aria-modal="true" aria-labelledby="booth-details-title" onMouseDown={event => event.stopPropagation()}>
@@ -674,11 +824,66 @@ function BoothDetailsModal({ booth, floorName, canEdit, onEdit, onDelete, onClos
           <label>Exhibitor<input value={booth.exhibitor || 'Not assigned'} readOnly /></label>
         </div>
         <div className="floor-modal-actions">
+          {canEdit && onAllocate && <button type="button" className="btn btn-dark" onClick={onAllocate}>Allocate to Expo</button>}
           {canEdit && <button type="button" className="btn btn-light" onClick={onEdit}>Edit booth</button>}
           {canEdit && <button type="button" className="btn btn-outline-dark" onClick={onDelete}>Remove booth</button>}
           <button type="button" className="btn btn-dark" onClick={onClose}>Close</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function BoothAllocationModal({ booths, expos, exposLoading, working, onClose, onSubmit }) {
+  const multiple = booths.length > 1;
+  return (
+    <div
+      className="floor-modal-backdrop"
+      role="presentation"
+      onMouseDown={event => {
+        if (event.target === event.currentTarget && !working) onClose();
+      }}
+    >
+      <form
+        className="floor-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="booth-allocation-title"
+        onMouseDown={event => event.stopPropagation()}
+        onSubmit={onSubmit}
+      >
+        <div className="floor-modal-header">
+          <div>
+            <span className="booth-eyebrow">Booth allocation</span>
+            <h2 id="booth-allocation-title">{multiple ? `Allocate ${booths.length} booths` : `Allocate booth ${booths[0].number}`}</h2>
+          </div>
+          <button type="button" aria-label="Close dialog" className="floor-modal-close" disabled={working} onClick={onClose}><FiX /></button>
+        </div>
+        <div className="floor-modal-fields">
+          <label className="full">Expo
+            <select name="expoId" required defaultValue="" disabled={exposLoading || expos.length === 0}>
+              <option value="" disabled>Select an expo</option>
+              {expos.map(expo => <option value={expo.id} key={expo.id}>{expo.title}</option>)}
+            </select>
+          </label>
+          {booths.map(booth => (
+            <label className="full" key={booth.id}>Price for booth {booth.number} (PKR)
+              <input name="prices" type="number" min="0" step="0.01" required placeholder="e.g. 25000" />
+            </label>
+          ))}
+        </div>
+        {exposLoading
+          ? <p role="status">Loading your expos…</p>
+          : expos.length === 0
+            ? <p role="alert">No expos are available for your organizer account.</p>
+            : <p className="bulk-booth-note">Enter each booth price in PKR. Prices are sent to the API as numeric PKR amounts.</p>}
+        <div className="floor-modal-actions">
+          <button type="button" className="btn btn-light" disabled={working} onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn btn-dark" disabled={working || exposLoading || expos.length === 0}>
+            {working ? 'Allocating…' : multiple ? `Allocate ${booths.length} booths` : 'Allocate booth'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
