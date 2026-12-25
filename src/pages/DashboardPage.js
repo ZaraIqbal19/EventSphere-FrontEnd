@@ -39,10 +39,10 @@ const roleConfig = {
 };
 
 const isOrganizer = role => role === 'organizer';
-const getDashboardModule = pathname => {
-  const normalizedPath = pathname.replace(/\/+$/, '');
-  if (normalizedPath === '/organizer/dashboard/summary') return 'overview';
-  return normalizedPath.split('/')[2] || 'overview';
+export const getDashboardModule = pathname => {
+  const segments = pathname.replace(/\/+$/, '').split('/').filter(Boolean);
+  if (segments[0] === 'organizer' && segments[1] === 'dashboard') return 'overview';
+  return segments[1] || 'overview';
 };
 
 export default function DashboardPage() {
