@@ -3,6 +3,7 @@ import App from './App';
 import { authApi } from './api/authApi';
 import { bookingApi } from './api/bookingApi';
 import { attendeeApi } from './api/attendeeApi';
+import { expoApi } from './api/expoApi';
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/');
@@ -75,6 +76,28 @@ test('requests, resends and verifies an account reactivation code from sign-in',
   expect(await screen.findByText('A new reactivation code has been sent.')).toBeInTheDocument();
   expect(resendReactivationOtp).toHaveBeenCalledWith({ email: 'alex@example.com' });
 
+  fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Account reactivated successfully.');
+  expect(verifyReactivationOtp).toHaveBeenCalledWith({
+    email: 'alex@example.com',
+    otp: '123456'
+  });
+});
+
+test('allows entering an account reactivation code already received by email', async () => {
+  const verifyReactivationOtp = jest.spyOn(authApi, 'verifyReactivationOtp').mockResolvedValue({
+    data: { message: 'Account reactivated successfully.' }
+  });
+  window.history.replaceState({}, '', '/login');
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Deactivated your account? Reactivate it' }));
+  fireEvent.change(screen.getByLabelText('Email address', { selector: '#reactivation-email' }), {
+    target: { value: 'alex@example.com' }
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Already have a verification code? Enter it' }));
   fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '123456' } });
   fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
 
@@ -632,6 +655,62 @@ test('attendee registrations can be filtered, sorted and opened with existing ti
 }, 15000);
 
 test('returns an attendee to the exact event URL and completes the demo ticket flow', async () => {
+  const event = {
+    id: 'e4',
+    title: 'Green Horizons Sustainability Expo',
+    theme: 'Technology',
+    description: 'Explore practical climate solutions.',
+    date: '2099-01-21',
+    endDate: '2099-01-23',
+    startTime: '09:00',
+    location: 'Singapore Expo, Singapore',
+    status: 'Published',
+    currency: 'PKR',
+    ticketTypes: [{ id: 'general-admission', name: 'General', price: 1000, capacity: 100 }]
+  };
+  const confirmedBooking = {
+    id: 'booking-1',
+    userId: 'u3',
+    eventId: event.id,
+    eventTitle: event.title,
+    eventDate: event.date,
+    eventTime: event.startTime,
+    eventLocation: event.location,
+    fullName: 'Alex Carter',
+    email: 'attendee@eventsphere.com',
+    phone: '+1 555 123 4567',
+    ticketType: 'General',
+    quantity: 1,
+    pricePerTicket: 1000,
+    totalAmount: 1000,
+    currency: 'PKR',
+    paymentMethod: 'JazzCash (Demo)',
+    paymentStatus: 'Paid',
+    status: 'Confirmed',
+    bookedAt: '2026-12-12T10:00:00.000Z',
+    bookingReference: 'ESB-REG-FUTURE',
+    transactionId: 'ESD-REG-FUTURE',
+    isDemoPayment: true,
+    tickets: [{ ticketId: 'ES-REG-FUTURE', verificationToken: 'a'.repeat(64), checkedInAt: null }]
+  };
+  jest.spyOn(authApi, 'login').mockResolvedValue({
+    data: {
+      user: { id: 'u3', name: 'Alex Carter', email: 'attendee@eventsphere.com', role: 'attendee' },
+      token: 'attendee-session'
+    }
+  });
+  jest.spyOn(authApi, 'getExhibitorStatus').mockResolvedValue({ data: { applicationStatus: 'none' } });
+  jest.spyOn(expoApi, 'list').mockResolvedValue({ data: [event] });
+  jest.spyOn(expoApi, 'get').mockResolvedValue({ data: { ...event, registered: false } });
+  jest.spyOn(bookingApi, 'getAvailability').mockResolvedValue({
+    data: [{ ticketTypeId: 'general-admission', available: 100 }]
+  });
+  jest.spyOn(bookingApi, 'create').mockResolvedValue({
+    data: { ...confirmedBooking, status: 'Pending Payment', paymentStatus: 'Pending', tickets: [] }
+  });
+  jest.spyOn(bookingApi, 'createDemoPayment').mockResolvedValue({ data: confirmedBooking });
+  jest.spyOn(bookingApi, 'get').mockResolvedValue({ data: confirmedBooking });
+  jest.spyOn(bookingApi, 'list').mockResolvedValue({ data: [confirmedBooking] });
   window.history.replaceState({}, '', '/events?topic=technology#events-heading');
   render(<App />);
 
@@ -648,40 +727,28 @@ test('returns an attendee to the exact event URL and completes the demo ticket f
   const eventCard = (await screen.findByRole('heading', { name: 'Green Horizons Sustainability Expo' })).closest('article');
   fireEvent.click(within(eventCard).getByRole('link', { name: /view event details/i }));
   expect(await screen.findByRole('heading', { name: 'Green Horizons Sustainability Expo' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('link', { name: /apply for ticket \/ get ticket/i }));
+  fireEvent.click(screen.getByRole('link', { name: /register now/i }));
   expect(await screen.findByRole('heading', { name: 'Make this event yours.' })).toBeInTheDocument();
 
   fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '+1 555 123 4567' } });
   fireEvent.click(screen.getByRole('button', { name: /review order/i }));
   expect(await screen.findByRole('heading', { name: 'Order summary' })).toBeInTheDocument();
-  let savedBooking = JSON.parse(localStorage.getItem('eventsphere_bookings'))[0];
-  expect(savedBooking.status).toBe('Pending Payment');
-  expect(savedBooking.tickets).toBeUndefined();
-  expect(screen.getByText(/test only · no card details · no real charge/i)).toBeInTheDocument();
+  expect(bookingApi.create).toHaveBeenCalledWith(expect.objectContaining({
+    eventId: event.id,
+    ticketTypeId: 'general-admission',
+    quantity: 1
+  }));
+  expect(screen.getByText(/demo payment system/i)).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: /simulate demo payment/i }));
-  expect(await screen.findByRole('heading', { name: 'Your digital passes are ready.' })).toBeInTheDocument();
-  savedBooking = JSON.parse(localStorage.getItem('eventsphere_bookings'))[0];
-  expect(savedBooking).toMatchObject({
-    userId: 'u3',
-    eventId: 'e4',
-    eventTitle: 'Green Horizons Sustainability Expo',
-    status: 'Confirmed'
-  });
-  expect(savedBooking).toMatchObject({
-    paymentStatus: 'Demo payment verified — no charge',
-    isDemoPayment: true,
-    quantity: 1,
-    totalAmount: 25
-  });
-  expect(savedBooking.bookingReference).toMatch(/^ESB-/);
-  expect(savedBooking.tickets).toHaveLength(1);
-  expect(savedBooking.tickets[0].ticketId).toMatch(/^ES-/);
+  fireEvent.click(screen.getByRole('button', { name: /pay now \(demo\)/i }));
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Your digital passes are ready.' })).toBeInTheDocument(), { timeout: 5000 });
+  expect(bookingApi.createDemoPayment).toHaveBeenCalledWith('booking-1', { method: 'jazzcash' });
+  expect(screen.getByText('ESD-REG-FUTURE')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: "Open Alex Carter's profile menu" }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'My Tickets' }));
   expect(await screen.findByRole('heading', { name: 'My Tickets' })).toBeInTheDocument();
-  expect(await screen.findByText(savedBooking.tickets[0].ticketId)).toBeInTheDocument();
+  expect(await screen.findByText(confirmedBooking.tickets[0].ticketId)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'View QR Code' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Download PDF Ticket' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Print Ticket' })).toBeInTheDocument();
@@ -747,7 +814,7 @@ test('attendee registration returns an unauthenticated visitor to the event book
   });
 }, 15000);
 
-test('booking API limits access to the signed-in attendee and their own records', async () => {
+test('booking API loads the signed-in attendee bookings from the backend', async () => {
   localStorage.setItem('eventsphere_token', 'attendee-session');
   localStorage.setItem('eventsphere_user', JSON.stringify({
     id: 'attendee-one',
@@ -755,11 +822,18 @@ test('booking API limits access to the signed-in attendee and their own records'
     email: 'jamie@example.com',
     role: 'attendee'
   }));
-  localStorage.setItem('eventsphere_bookings', JSON.stringify([
-    { id: 'booking-other', userId: 'attendee-two', eventId: 'e1', eventTitle: 'Private booking' }
-  ]));
+  const fetchMock = jest.spyOn(global, 'fetch')
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ Bookings: [] }) })
+    .mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ Message: 'Forbidden' }) });
 
   await expect(bookingApi.list()).resolves.toMatchObject({ data: [] });
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/attendee/ticket-bookings',
+    expect.objectContaining({
+      method: 'GET',
+      headers: expect.objectContaining({ Authorization: 'Bearer attendee-session' })
+    })
+  );
 
   localStorage.setItem('eventsphere_user', JSON.stringify({
     id: 'organizer-one',
@@ -767,27 +841,29 @@ test('booking API limits access to the signed-in attendee and their own records'
     email: 'organizer@example.com',
     role: 'organizer'
   }));
-  await expect(bookingApi.list()).rejects.toMatchObject({ status: 403 });
+  await expect(bookingApi.list()).rejects.toMatchObject({ status: 403, message: 'Forbidden' });
 });
 
-test('public ticket verification reveals status without attendee details', async () => {
-  const verificationToken = 'private-random-ticket-token';
-  localStorage.setItem('eventsphere_bookings', JSON.stringify([{
-    id: 'booking-public-check',
-    userId: 'private-attendee',
-    fullName: 'Private Attendee Name',
-    email: 'private@example.com',
-    eventTitle: 'Green Horizons Sustainability Expo',
-    status: 'Confirmed',
-    paymentStatus: 'Payment verified',
-    tickets: [{ ticketId: 'ES-TEST-123', verificationToken, checkedInAt: null }]
-  }]));
+test('public ticket verification shows demo status without attendee details', async () => {
+  const verificationToken = 'a'.repeat(64);
+  jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      valid: false,
+      ticket: {
+        eventTitle: 'Green Horizons Sustainability Expo',
+        ticketId: 'ES-TEST-123',
+        status: 'Demo pass — not valid for real-world entry'
+      }
+    })
+  });
   window.history.replaceState({}, '', `/verify-ticket/${verificationToken}`);
   render(<App />);
 
-  expect(await screen.findByRole('heading', { name: 'Ticket is valid' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Ticket is not valid for entry' })).toBeInTheDocument();
   expect(screen.getByText('Green Horizons Sustainability Expo')).toBeInTheDocument();
   expect(screen.getByText('ES-TEST-123')).toBeInTheDocument();
+  expect(screen.getByText('Demo pass — not valid for real-world entry')).toBeInTheDocument();
   expect(screen.queryByText('Private Attendee Name')).not.toBeInTheDocument();
   expect(screen.queryByText('private@example.com')).not.toBeInTheDocument();
 });

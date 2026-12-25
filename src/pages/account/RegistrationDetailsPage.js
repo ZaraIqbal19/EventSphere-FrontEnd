@@ -101,7 +101,7 @@ export default function RegistrationDetailsPage() {
                 <p>{registration.eventDescription}</p>
                 <div className="registration-detail-actions">
                   <a className="btn btn-dark" href="#digital-ticket">View Ticket</a>
-                  {!registration.isMockPreview && !['Cancelled','Checked in'].includes(registration.registrationStatus) && (
+                  {!registration.isMockPreview && registration.status === 'Pending Payment' && (
                     <button type="button" className="btn btn-outline-dark" onClick={() => setCancelOpen(true)}>Cancel registration</button>
                   )}
                   <span className="registration-reference">{registration.bookingReference || 'Booking reference not issued'}</span>
@@ -137,7 +137,7 @@ export default function RegistrationDetailsPage() {
                   <div><dt>Registration date</dt><dd>{formatRegistrationDate(registration.bookedAt)}</dd></div>
                   <div><dt>Ticket type</dt><dd>{registration.ticketType || 'Not specified'}</dd></div>
                   <div><dt>Ticket quantity</dt><dd>{registration.quantity || 1}</dd></div>
-                  <div><dt>Total amount</dt><dd>{formatMoney(registration.totalAmount, registration.currency || 'USD')}</dd></div>
+                  <div><dt>Total amount</dt><dd>{formatMoney(registration.totalAmount, registration.currency || 'PKR')}</dd></div>
                   <div><dt>Payment method</dt><dd>{registration.paymentMethod || 'Not recorded'}</dd></div>
                   <div><dt>Payment status</dt><dd>{registration.paymentStatus || 'Not recorded'}</dd></div>
                   <div><dt>Registration status</dt><dd>{registration.registrationStatus}</dd></div>

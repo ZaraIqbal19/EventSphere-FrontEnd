@@ -1752,7 +1752,7 @@ body {
   gap: 10px;
 }
 
-.account-reactivation-change-email {
+.account-reactivation-text-button {
   justify-self: start;
   padding: 0;
   color: #51436d;
@@ -3199,6 +3199,30 @@ html[data-theme="dark"] .events-page .events-card-body > a:hover {
   font-weight: 400;
 }
 
+.ticket-selection-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 20px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.ticket-selection-summary div {
+  display: grid;
+  gap: 4px;
+}
+
+.ticket-selection-summary dt {
+  color: var(--muted);
+  font-size: .82rem;
+}
+
+.ticket-selection-summary dd {
+  margin: 0;
+  font-weight: 800;
+}
+
 .ticket-form > .btn {
   display: inline-flex;
   align-items: center;
@@ -3320,6 +3344,12 @@ html[data-theme="dark"] .events-page .events-card-body > a:hover {
   background: var(--soft);
 }
 
+.demo-payment-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
 .demo-payment-option input {
   accent-color: var(--green);
 }
@@ -3331,6 +3361,28 @@ html[data-theme="dark"] .events-page .events-card-body > a:hover {
 
 .demo-payment-option small {
   color: var(--muted);
+}
+
+.ticket-payment-processing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+  color: var(--green);
+  font-weight: 750;
+}
+
+.ticket-payment-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--line);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: ticket-payment-spin .7s linear infinite;
+}
+
+@keyframes ticket-payment-spin {
+  to { transform: rotate(360deg); }
 }
 
 .ticket-flow-actions {
@@ -3705,7 +3757,8 @@ html[data-theme="dark"] .event-detail-info aside {
   }
 
   .ticket-form-grid,
-  .ticket-confirmation-summary {
+  .ticket-confirmation-summary,
+  .demo-payment-options {
     grid-template-columns: 1fr;
   }
 

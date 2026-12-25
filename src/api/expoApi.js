@@ -39,6 +39,20 @@ const toBody = form => {
   ['title', 'theme', 'location', 'description'].forEach(key => {
     if (form[key] !== undefined) body[key] = form[key];
   });
+  [
+    'ticketPrice',
+    'ticketCapacity',
+    'standardTicketPrice',
+    'standardTicketCapacity',
+    'vipTicketPrice',
+    'vipTicketCapacity',
+    'premiumTicketPrice',
+    'premiumTicketCapacity',
+    'currency',
+    'ticketTypes'
+  ].forEach(key => {
+    if (form[key] !== undefined) body[key] = form[key];
+  });
   if (form.date) body.startDate = toIso(form.date, form.startTime || '09:00');
   if (form.endDate) body.endDate = toIso(form.endDate, form.endTime || '18:00');
   return body;
