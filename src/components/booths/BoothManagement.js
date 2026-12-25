@@ -126,14 +126,16 @@ export default function BoothManagement({ role, notify }) {
     event.preventDefault();
     if (!canManageFloors) return;
     const formData = new FormData(event.currentTarget);
+    const editingId = floorDialog.floor?.id;
     const floor = {
       name: String(formData.get('name')).trim(),
-      number: Number(formData.get('number')),
       description: String(formData.get('description')).trim(),
-      expoId: String(formData.get('expoId'))
+      ...(editingId && {
+        number: Number(formData.get('number')),
+        expoId: String(formData.get('expoId'))
+      })
     };
-    const editingId = floorDialog.floor?.id;
-    const duplicateNumber = floors.some(item => (
+    const duplicateNumber = editingId && floors.some(item => (
       item.id !== editingId
       && item.expoId === floor.expoId
       && Number(item.number) === floor.number
@@ -707,13 +709,17 @@ function FloorModal({ floor, expos, onClose, onSubmit }) {
           <button type="button" aria-label="Close dialog" className="floor-modal-close" onClick={onClose}><FiX /></button>
         </div>
         <div className="floor-modal-fields">
-          <label>Floor name<input name="name" required maxLength="60" defaultValue={form.name} placeholder="e.g. Ground Floor" /></label>
-          <label>Floor number<input name="number" type="number" min="0" step="1" required defaultValue={form.number} /></label>
-          <label className="full">Select event / expo
-            <select name="expoId" required defaultValue={form.expoId}>
-              {expos.map(expo => <option value={expo.id} key={expo.id}>{expo.title}</option>)}
-            </select>
-          </label>
+          <label>Floor name<input name="name" required maxLength="100" defaultValue={form.name} placeholder="e.g. Ground Floor" /></label>
+          {floor && (
+            <>
+              <label>Floor number<input name="number" type="number" min="0" step="1" required defaultValue={form.number} /></label>
+              <label className="full">Select event / expo
+                <select name="expoId" required defaultValue={form.expoId}>
+                  {expos.map(expo => <option value={expo.id} key={expo.id}>{expo.title}</option>)}
+                </select>
+              </label>
+            </>
+          )}
           <label className="full">Description <span className="optional-label">Optional</span><textarea name="description" rows="3" maxLength="240" defaultValue={form.description} placeholder="Add a short description for this floor" /></label>
         </div>
         <div className="floor-modal-actions">
