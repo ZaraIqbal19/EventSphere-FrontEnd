@@ -29,6 +29,7 @@ import BoothManagement from '../components/booths/BoothManagement';
 import AllocatedBooths from '../components/booths/AllocatedBooths';
 import FloorManagement from '../components/booths/FloorManagement';
 import ExhibitorPaymentHistory from '../components/booths/ExhibitorPaymentHistory';
+import ExhibitorManagement from '../components/exhibitors/ExhibitorManagement';
 
 const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Allocated Booths', 'allocated-booths', FiCheckCircle], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
 const roleConfig = {
@@ -236,7 +237,7 @@ export default function DashboardPage() {
           {module === 'booths' && <BoothManagement role={user.role} notify={notify} />}
           {module === 'allocated-booths' && isOrganizer(user.role) && <AllocatedBooths notify={notify} />}
           {module === 'payments' && user.role === 'exhibitor' && <ExhibitorPaymentHistory />}
-          {module === 'exhibitors' && <Exhibitors notify={notify} />}
+          {module === 'exhibitors' && isOrganizer(user.role) && <ExhibitorManagement notify={notify} />}
           {module === 'schedule' && <Schedule role={user.role} notify={notify} />}
           {module === 'analytics' && <Analytics />}
           {module === 'communications' && <Communication role={user.role} notify={notify} notifications={notifications} setNotifications={setNotifications} />}
@@ -526,32 +527,6 @@ function Expos({ role, notify }) {
       </form>
     </div>}
     <ConfirmDialog open={!!remove} title={isOrganizer(role) ? 'Cancel expo' : 'Delete expo'} message={isOrganizer(role) ? `Cancel "${remove?.title}"? Expos with registrations or applications will be archived instead of permanently deleted.` : `Delete "${remove?.title}"? This action cannot be undone.`} onCancel={()=>setRemove(null)} onConfirm={removeItem}/>
-  </>;
-}
-
-function Exhibitors({notify}) {
-  const [items,setItems]=useState([]); const [loading,setLoading]=useState(true); const [query,setQuery]=useState(''); const [selected,setSelected]=useState(null);
-  const load=()=>exhibitorApi.getApplications().then(r=>setItems(r.data)).finally(()=>setLoading(false));
-  useEffect(()=>{load()},[]);
-  const update=async(item,status)=>{
-    if(status==='Approved') await exhibitorApi.approveApplication(item.id);
-    else await exhibitorApi.patch(item.id,{status});
-    await load();
-    notify(`Application ${status.toLowerCase()}`);
-  };
-  const viewDetails=async item=>{
-    try {
-      const response=await exhibitorApi.getRegisteredById(item.id);
-      setSelected(response.data?.data || response.data);
-    } catch(error) {
-      notify(error?.message || 'Exhibitor details could not be loaded.');
-    }
-  };
-  const filtered=items.filter(x=>`${x.company} ${x.category}`.toLowerCase().includes(query.toLowerCase()));
-  return <>
-    <PageHeading eyebrow="Partner directory" title="Exhibitor management" />
-    {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search exhibitors"/></div><select><option>All applications</option><option>Approved</option><option>Pending</option></select></div><div className="exhibitor-cards">{filtered.map(x=><article key={x.id}><div className="company-logo">{x.company.slice(0,2).toUpperCase()}</div><div className="company-copy"><h3>{x.company}</h3><p>{x.category} · {x.contact}</p><small>{x.email}</small></div><span className={`status ${x.status.toLowerCase()}`}>{x.status}</span><div className="row-actions">{x.status==='Pending'&&<><button className="approve" title="Approve" onClick={()=>update(x,'Approved')}><FiCheck/></button><button title="Reject" onClick={()=>update(x,'Rejected')}><FiX/></button></>}<button title="View details" onClick={()=>viewDetails(x)}><FiChevronDown/></button></div></article>)}</div></div>}
-    {selected&&<div className="dialog-backdrop" onMouseDown={()=>setSelected(null)}><section className="form-dialog compact" role="dialog" aria-modal="true" aria-labelledby="exhibitor-details-title" onMouseDown={event=>event.stopPropagation()}><div className="dialog-title"><h3 id="exhibitor-details-title">{selected.company}</h3><button type="button" aria-label="Close exhibitor details" onClick={()=>setSelected(null)}>×</button></div><dl className="registration-facts"><div><dt>Contact</dt><dd>{selected.contact || 'Not recorded'}</dd></div><div><dt>Email</dt><dd>{selected.email || 'Not recorded'}</dd></div><div><dt>Category</dt><dd>{selected.category || 'General'}</dd></div><div><dt>Products</dt><dd>{selected.products || 'Not listed'}</dd></div><div><dt>Status</dt><dd>{selected.status || 'Unknown'}</dd></div><div><dt>Booth</dt><dd>{selected.booth || 'Not assigned'}</dd></div></dl><div className="dialog-actions"><button type="button" className="btn btn-dark" onClick={()=>setSelected(null)}>Close</button></div></section></div>}
   </>;
 }
 

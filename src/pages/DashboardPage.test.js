@@ -146,6 +146,31 @@ test('opens floor management from the organizer sidebar', async () => {
   expect(await screen.findByText('Ground Floor')).toBeInTheDocument();
 });
 
+test('opens the organizer exhibitor management page from the sidebar', async () => {
+  jest.spyOn(exhibitorApi, 'getApplications').mockResolvedValue({
+    data: [{
+      id: 'application-1',
+      userId: 'user-1',
+      company: 'Northstar Events',
+      contact: 'Alex Carter',
+      email: 'alex@example.com',
+      status: 'Pending'
+    }]
+  });
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Exhibitors' }));
+  expect(await screen.findByRole('heading', { name: 'Exhibitor management' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Northstar Events' })).toBeInTheDocument();
+});
+
 test('shows exhibitor status on the attendee dashboard without opening the application dialog', async () => {
   const getExhibitorStatus = jest.fn().mockResolvedValue('pending');
   useAuth.mockReturnValue({
