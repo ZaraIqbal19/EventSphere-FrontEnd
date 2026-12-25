@@ -1,7 +1,9 @@
 import { authApi } from './authApi';
+import { authRequest } from './apiClient';
 
 afterEach(() => {
   jest.restoreAllMocks();
+  localStorage.removeItem('eventsphere_token');
 });
 
 test('verifies an email OTP through the configured auth API', async () => {
@@ -34,6 +36,48 @@ test('resends an email OTP through the live auth API', async () => {
     expect.objectContaining({
       method: 'POST',
       body: JSON.stringify({ email: 'alex@example.com' })
+    })
+  );
+});
+
+test('requests a password-reset OTP through the live auth API', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ message: 'Reset code sent.' })
+  });
+
+  await authApi.forgotPassword({ email: 'alex@example.com' });
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/forgot-password',
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ email: 'alex@example.com' })
+    })
+  );
+});
+
+test('resets a password through the live auth API with the email and OTP', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ success: true })
+  });
+
+  await authApi.resetPassword({
+    email: 'alex@example.com',
+    otp: '654321',
+    password: 'new-password'
+  });
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/reset-password',
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({
+        email: 'alex@example.com',
+        otp: '654321',
+        password: 'new-password'
+      })
     })
   );
 });
@@ -91,4 +135,43 @@ test.each([
       headers: { Authorization: 'Bearer live-token' }
     })
   );
+});
+
+test('refreshes an expired session through the live auth API and retries with the new token', async () => {
+  localStorage.setItem('eventsphere_token', 'expired-token');
+  const fetchMock = jest.spyOn(global, 'fetch')
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({ Message: 'Token expired' })
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ Token: 'refreshed-token' })
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ profile: true })
+    });
+
+  const response = await authRequest('GET', '/auth/myprofile');
+
+  expect(fetchMock).toHaveBeenNthCalledWith(
+    2,
+    'https://event-sphere-backend-mauve.vercel.app/auth/refresh',
+    expect.objectContaining({
+      method: 'POST',
+      credentials: 'include'
+    })
+  );
+  expect(fetchMock).toHaveBeenNthCalledWith(
+    3,
+    'https://event-sphere-backend-mauve.vercel.app/auth/myprofile',
+    expect.objectContaining({
+      method: 'GET',
+      headers: { Authorization: 'Bearer refreshed-token' }
+    })
+  );
+  expect(response.data).toEqual({ profile: true });
+  expect(localStorage.getItem('eventsphere_token')).toBe('refreshed-token');
 });

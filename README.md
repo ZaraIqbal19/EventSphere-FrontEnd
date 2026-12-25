@@ -16,7 +16,7 @@ Attendees stay on the public event-discovery site after login or registration. A
 
 Attendees can also open **My Registrations** to search and filter event registrations, review attendee and payment details, and reuse the existing digital ticket tools. The built-in Alex demo account gets clearly labeled preview-only sample registrations when it has no saved bookings; these samples do not create bookings, payments, or tickets.
 
-This repository contains the React frontend; most app services use the local mock API and demo data, with changes stored in the browser's localStorage. Authentication requests use the backend configured by `REACT_APP_API_URL` in `.env` (currently the live EventSphere API); email verification posts the address and OTP to `/auth/verify-otp`. Demo prices, demo payments, and demo passes are not real transactions and are not valid for real-world entry. Simulated payment is disabled in production builds. Do not deploy the mock API for real customers.
+This repository contains the React frontend; most app services use the local mock API and demo data, with changes stored in the browser's localStorage. Authentication requests use the backend configured by `REACT_APP_API_URL` in `.env` (currently the live EventSphere API); email verification posts the address and OTP to `/auth/verify-otp`, and password recovery uses `/auth/forgot-password` and `/auth/reset-password`. Demo prices, demo payments, and demo passes are not real transactions and are not valid for real-world entry. Simulated payment is disabled in production builds. Do not deploy the mock API for real customers.
 
 ## Mock API
 
