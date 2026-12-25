@@ -41,6 +41,32 @@ test('renders the public site, chatbot and theme toggle', async () => {
   expect(await screen.findByText(/I’m the EventSphere AI assistant, not a human representative/i)).toBeInTheDocument();
 });
 
+test('public navigation lets visitors sign in before applying as exhibitors', async () => {
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Become an exhibitor' }));
+
+  expect(await screen.findByLabelText('Email address')).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/login');
+});
+
+test('public navigation opens the exhibitor application for attendees', async () => {
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify({
+    id: 'attendee-test',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  }));
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Become an exhibitor' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Become an exhibitor' });
+  expect(within(dialog).getByLabelText('Company name')).toBeInTheDocument();
+  expect(within(dialog).getByText('alex@example.com')).toBeInTheDocument();
+});
+
 test('opens Help and Support from the Contact navbar link and footer', async () => {
   render(<App />);
 
@@ -204,6 +230,36 @@ test('updates the signed-in attendee profile through the profile API', async () 
 
   expect(await screen.findByText('Your profile has been updated.')).toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem('eventsphere_user')).name).toBe('Alex Updated');
+});
+
+test('submits exhibitor application without promoting the attendee before approval', async () => {
+  const user = {
+    id: 'attendee-test',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  };
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify(user));
+  const applyExhibitor = jest.spyOn(authApi, 'applyExhibitor').mockResolvedValue({
+    data: {
+      user,
+      applicationStatus: 'pending',
+      message: 'Request submitted'
+    }
+  });
+  window.history.replaceState({}, '', '/attendee');
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Become an exhibitor' }));
+  fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Northstar Events' } });
+  fireEvent.click(screen.getByLabelText(/authorized to represent this company/i));
+  fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
+
+  expect(await screen.findByText(/submitted and is pending organizer approval/i)).toBeInTheDocument();
+  expect(applyExhibitor).toHaveBeenCalledWith({ company: 'Northstar Events' });
+  expect(window.location.pathname).toBe('/attendee');
+  expect(JSON.parse(localStorage.getItem('eventsphere_user')).role).toBe('attendee');
 });
 
 test.each([

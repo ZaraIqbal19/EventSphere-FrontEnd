@@ -204,17 +204,7 @@ export function AuthProvider({ children }) {
         throw new Error(responseData.message || 'Unable to apply as an exhibitor');
       }
 
-      const returnedProfile = responseData?.user || responseData?.profile;
-      const exhibitorUpdates = returnedProfile && typeof returnedProfile === 'object'
-        ? { ...payload, ...returnedProfile }
-        : { ...payload, role: 'exhibitor' };
-      const updatedUser = normalizeOrganizationRole({
-        ...exhibitorUpdates,
-        role: exhibitorUpdates.role || 'exhibitor'
-      });
-      setUser(current => current ? { ...current, ...updatedUser } : updatedUser);
-      localStorage.setItem('eventsphere_user', JSON.stringify(updatedUser));
-      return updatedUser;
+      return responseData;
     } finally {
       setLoading(false);
     }
