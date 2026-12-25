@@ -8,6 +8,57 @@ const attendeeResourcePath = (resource, id) => {
   return `/attendee/${resource}/${encodeURIComponent(String(id).trim())}`;
 };
 
+const organizerId = value => {
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  return value?._id || value?.id || value?.userId || value?.UserId || '';
+};
+
+const organizerAttendee = (attendee, statusOverride) => {
+  const item = attendee?.Attendee || attendee?.attendee || attendee?.User || attendee?.user || attendee;
+  return {
+    ...item,
+    id: organizerId(item._id || item.id || item.userId || item.UserId),
+    name: item.name || item.fullName || item.Name || item.FullName || '',
+    email: item.email || item.Email || '',
+    phone: item.phone || item.phoneNumber || item.Phone || item.PhoneNumber || '',
+    city: item.city || item.City || '',
+    address: item.address || item.Address || '',
+    bio: item.bio || item.Bio || '',
+    profilePicture: item.profilePicture || item.ProfilePicture || item.profileImage || item.ProfileImage || '',
+    status: statusOverride || item.status || item.Status || item.accountStatus || item.AccountStatus || 'Unknown'
+  };
+};
+
+const organizerList = async (path, statusOverride) => {
+  const { data: response } = await authRequest('GET', `/organizer/${path}`);
+  const data = response?.data || response;
+  const attendees = Array.isArray(data)
+    ? data
+    : ['Data', 'Attendees', 'attendees', 'PendingAttendees', 'ActiveAttendees', 'SuspendedAttendees', 'ReactivatedAttendees', 'DeactivatedAttendees']
+      .map(key => data?.[key])
+      .find(Array.isArray);
+  if (!Array.isArray(attendees)) {
+    throw new Error('The organizer attendees response did not contain an attendee list.');
+  }
+  return { data: attendees.map(item => organizerAttendee(item, statusOverride)) };
+};
+
+const organizerAttendeePath = (resource, id) => {
+  if (id == null || !String(id).trim()) throw new Error('A valid attendee ID is required.');
+  return `/organizer/${resource}/${encodeURIComponent(String(id).trim())}`;
+};
+
+const getOrganizerAttendeeDetails = async (resource, id, statusOverride) => {
+  const { data: response } = await authRequest('GET', organizerAttendeePath(resource, id));
+  const data = response?.data || response;
+  const result = data?.Attendee || data?.attendee || data?.Data || data?.data || data;
+  const attendee = Array.isArray(result) ? result[0] : result;
+  if (!attendee || typeof attendee !== 'object' || Array.isArray(attendee)) {
+    throw new Error('The attendee details response was invalid.');
+  }
+  return { data: organizerAttendee(attendee, statusOverride) };
+};
+
 async function updateProfilePicture(file) {
   const formData = new FormData();
   formData.append('profilePicture', file);
@@ -52,5 +103,38 @@ export const attendeeApi = {
   getMyExpoRegistrations: () => authRequest('GET', '/attendee/my-expo-registrations'),
   getExpoExhibitors: expoId => authRequest('GET', attendeeResourcePath('expo-exhibitors', expoId)),
   getExhibitorProfile: exhibitorId => authRequest('GET', attendeeResourcePath('exhibitor-profile', exhibitorId)),
-  getBoothDetails: boothId => authRequest('GET', attendeeResourcePath('booths', boothId))
+  getBoothDetails: boothId => authRequest('GET', attendeeResourcePath('booths', boothId)),
+  getOrganizerPendingAttendees: () => organizerList('pending-attendees', 'Pending'),
+  getOrganizerAttendees: () => organizerList('attendees', 'Active'),
+  getOrganizerAttendee: id => getOrganizerAttendeeDetails('attendee-profile', id),
+  updateOrganizerAttendee: (id, formData) => authRequest(
+    'PUT',
+    organizerAttendeePath('update-attendee', id),
+    formData
+  ),
+  deleteOrganizerAttendee: id => authRequest(
+    'DELETE',
+    organizerAttendeePath('delete-attendee', id)
+  ),
+  suspendOrganizerAttendee: (id, reason) => {
+    if (typeof reason !== 'string' || !reason.trim()) {
+      throw new Error('A suspension reason is required.');
+    }
+    return authRequest(
+      'PUT',
+      organizerAttendeePath('suspend-attendee', id),
+      { reason: reason.trim() }
+    );
+  },
+  getOrganizerSuspendedAttendees: () => organizerList('suspended-attendees', 'Suspended'),
+  getOrganizerSuspendedAttendee: id => getOrganizerAttendeeDetails('suspended-attendee-profile', id, 'Suspended'),
+  reactivateOrganizerAttendee: id => authRequest(
+    'PUT',
+    organizerAttendeePath('reactivate-attendee', id)
+  ),
+  getOrganizerReactivatedAttendees: () => organizerList('reactivated-attendees', 'Reactivated'),
+  getOrganizerReactivatedAttendee: id => getOrganizerAttendeeDetails('reactivated-attendee-profile', id, 'Reactivated'),
+  getOrganizerActiveAccounts: () => organizerList('activate-attendee-account-list', 'Active'),
+  getOrganizerDeactivatedAccounts: () => organizerList('deactivate-attendee-account-list', 'Deactivated'),
+  getOrganizerAttendeeSummary: () => authRequest('GET', '/organizer/attendee-summary')
 };

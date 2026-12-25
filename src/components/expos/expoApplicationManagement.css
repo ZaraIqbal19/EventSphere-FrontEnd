@@ -1,0 +1,142 @@
+.expo-application-toolbar {
+  height: auto;
+  min-height: 68px;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.expo-application-toolbar .table-search {
+  flex: 1 1 240px;
+}
+
+.expo-application-filter select {
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 10px;
+  color: var(--ink);
+  background: var(--white);
+}
+
+.expo-application-actions {
+  min-width: 110px;
+}
+
+.status.rejected {
+  background: #f9e8e6;
+  color: #983e35;
+}
+
+.expo-application-dialog {
+  max-height: min(88vh, 760px);
+  overflow: auto;
+}
+
+.expo-application-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.expo-application-detail-grid div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.expo-application-detail-grid dt {
+  color: var(--muted);
+  font-size: .7rem;
+}
+
+.expo-application-detail-grid dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font-size: .83rem;
+  font-weight: 650;
+  white-space: pre-wrap;
+}
+
+.expo-application-documents {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.expo-application-documents h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: .95rem;
+}
+
+.expo-application-documents ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.expo-application-documents li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: .82rem;
+}
+
+.expo-application-documents li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.expo-documents-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: .82rem;
+}
+
+.expo-document-link {
+  display: inline-block;
+  margin-top: 12px;
+  color: var(--green);
+  font-weight: 700;
+}
+
+html[data-theme="dark"] .expo-application-filter select {
+  border-color: var(--line);
+  color: var(--ink);
+  background: #0f1729;
+}
+
+@media (max-width: 800px) {
+  .expo-application-toolbar .table-search {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .expo-application-toolbar > button,
+  .expo-application-filter,
+  .expo-application-filter select {
+    width: 100%;
+  }
+
+  .expo-application-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .expo-application-documents li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

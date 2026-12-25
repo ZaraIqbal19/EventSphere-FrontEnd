@@ -1,0 +1,186 @@
+.attendee-management-tabs {
+  display: flex;
+  gap: 8px;
+  margin: -10px 0 20px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.attendee-management-tabs button {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 9px 13px;
+  color: var(--muted);
+  background: transparent;
+  font-size: .82rem;
+  font-weight: 700;
+}
+
+.attendee-management-tabs button:hover,
+.attendee-management-tabs button.active {
+  border-color: var(--line);
+  color: var(--green);
+  background: var(--white);
+}
+
+.attendee-account-management {
+  display: grid;
+  gap: 16px;
+}
+
+.attendee-account-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.attendee-account-summary article {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 15px 18px;
+}
+
+.attendee-account-summary span {
+  color: var(--muted);
+  font-size: .74rem;
+}
+
+.attendee-account-summary strong {
+  color: var(--ink);
+  font-size: 1.55rem;
+}
+
+.attendee-account-toolbar {
+  height: auto;
+  min-height: 68px;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.attendee-account-toolbar .table-search {
+  flex: 1 1 240px;
+}
+
+.attendee-account-filter select {
+  min-height: 38px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 10px;
+  color: var(--ink);
+  background: var(--white);
+}
+
+.attendee-account-actions {
+  min-width: 150px;
+}
+
+.attendee-account-dialog {
+  max-height: min(88vh, 760px);
+  overflow: auto;
+}
+
+.attendee-detail-image {
+  display: block;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.attendee-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.attendee-detail-grid div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.attendee-detail-grid dt {
+  color: var(--muted);
+  font-size: .7rem;
+}
+
+.attendee-detail-grid dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font-size: .83rem;
+  font-weight: 650;
+}
+
+.attendee-dialog-copy {
+  color: var(--muted);
+  font-size: .84rem;
+}
+
+.attendee-suspension-label {
+  display: grid;
+  gap: 7px;
+  font-size: .82rem;
+  font-weight: 700;
+}
+
+.attendee-suspension-label textarea {
+  min-height: 100px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--soft);
+}
+
+.status.suspended,
+.status.deactivated {
+  background: #f9e8e6;
+  color: #983e35;
+}
+
+.status.reactivated,
+.status.active,
+.status.registered {
+  background: #eaf3ef;
+  color: #397163;
+}
+
+@media (max-width: 800px) {
+  .attendee-account-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .attendee-account-toolbar .table-search {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .attendee-account-summary article {
+    padding: 12px;
+  }
+
+  .attendee-account-toolbar > button,
+  .attendee-account-filter,
+  .attendee-account-filter select {
+    width: 100%;
+  }
+
+  .attendee-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+html[data-theme="dark"] .attendee-account-filter select {
+  border-color: var(--line);
+  color: var(--ink);
+  background: #0f1729;
+}

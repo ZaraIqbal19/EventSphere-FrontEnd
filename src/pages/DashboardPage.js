@@ -30,8 +30,10 @@ import AllocatedBooths from '../components/booths/AllocatedBooths';
 import FloorManagement from '../components/booths/FloorManagement';
 import ExhibitorPaymentHistory from '../components/booths/ExhibitorPaymentHistory';
 import ExhibitorManagement from '../components/exhibitors/ExhibitorManagement';
+import AttendeeAccountManagement from '../components/attendees/AttendeeAccountManagement';
+import ExpoApplicationManagement from '../components/expos/ExpoApplicationManagement';
 
-const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Allocated Booths', 'allocated-booths', FiCheckCircle], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
+const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Expo Applications', 'expo-applications', FiInbox], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Allocated Booths', 'allocated-booths', FiCheckCircle], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
 const roleConfig = {
   organizer: { title: 'Organizer', nav: organizerNav },
   exhibitor: {
@@ -232,6 +234,7 @@ export default function DashboardPage() {
         <main className="dashboard-content">
           {module === 'overview' && <Overview role={user.role} user={user} />}
           {module === 'expos' && <Expos role={user.role} notify={notify} />}
+          {module === 'expo-applications' && isOrganizer(user.role) && <ExpoApplicationManagement notify={notify} />}
           {module === 'attendees' && isOrganizer(user.role) && <Attendees notify={notify} />}
           {module === 'floors' && isOrganizer(user.role) && <FloorManagement notify={notify} />}
           {module === 'booths' && <BoothManagement role={user.role} notify={notify} />}
@@ -545,7 +548,39 @@ function Expos({ role, notify }) {
   </>;
 }
 
-function Attendees({notify}) {
+function Attendees({ notify }) {
+  const [section, setSection] = useState('registrations');
+  return (
+    <>
+      <PageHeading eyebrow="Guest operations" title="Attendee management" />
+      <div className="attendee-management-tabs" role="tablist" aria-label="Attendee management sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'registrations'}
+          className={section === 'registrations' ? 'active' : ''}
+          onClick={() => setSection('registrations')}
+        >
+          Ticket registrations
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'accounts'}
+          className={section === 'accounts' ? 'active' : ''}
+          onClick={() => setSection('accounts')}
+        >
+          Attendee accounts
+        </button>
+      </div>
+      {section === 'accounts'
+        ? <AttendeeAccountManagement notify={notify} />
+        : <AttendeeRegistrations notify={notify} />}
+    </>
+  );
+}
+
+function AttendeeRegistrations({notify}) {
   const [items,setItems]=useState([]);
   const [bookings,setBookings]=useState([]);
   const [events,setEvents]=useState([]);
@@ -619,7 +654,7 @@ function Attendees({notify}) {
     return {event,sold,capacity,available:Math.max(0,capacity-sold)};
   });
   return <>
-    <PageHeading eyebrow="Guest operations" title="Attendee management" />
+    <PageHeading eyebrow="Guest operations" title="Ticket sales & check-in" />
     <div className="attendee-summary" aria-label="Attendee registration summary">
       <span><b>{registrations.length}</b> visible registrations</span>
       <span><b>{registrations.filter(item=>item.status==='Checked in').length}</b> checked in</span>

@@ -266,3 +266,64 @@ test('preserves the attendee API expo ID and fetches details for an uppercase at
   );
   expect(details.data.id).toBe(expoId);
 });
+
+test('loads expo application lists, details, documents, and JSON document URLs from organizer routes', async () => {
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'organizer' }));
+  const application = {
+    _id: 'application-1',
+    expoId: 'expo-1',
+    title: 'Technology Expo',
+    status: 'Pending'
+  };
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(url => Promise.resolve(response(
+    url.endsWith('/expo-applications-documents/application-1')
+      ? { Documents: [{ _id: 'doc-1', fileName: 'proposal.pdf' }] }
+      : url.endsWith('/expo-application/application-1/doc-1')
+        ? { documentUrl: 'https://files.example.com/proposal.pdf' }
+        : { Applications: [application], Application: application }
+  )));
+
+  const [applications, approved, rejected, details, documents, documentUrl] = await Promise.all([
+    expoApi.getExpoApplications(),
+    expoApi.getApprovedExpoApplications(),
+    expoApi.getRejectedExpoApplications(),
+    expoApi.getExpoApplication('expo-1'),
+    expoApi.getExpoApplicationDocuments('application-1'),
+    expoApi.getExpoApplicationDocumentUrl('application-1', 'doc-1')
+  ]);
+
+  expect(fetchMock.mock.calls.map(([url, options]) => [url, options.method]).sort()).toEqual([
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/expo-applications', 'GET'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/approved-expo-applications', 'GET'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/rejected-expo-applications', 'GET'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/expo-applications/expo-1', 'GET'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/expo-applications-documents/application-1', 'GET'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/expo-application/application-1/doc-1', 'GET']
+  ].sort());
+  expect(applications.data[0]).toMatchObject({ id: 'application-1', expoId: 'expo-1', title: 'Technology Expo' });
+  expect(approved.data).toHaveLength(1);
+  expect(rejected.data).toHaveLength(1);
+  expect(details.data._id).toBe('application-1');
+  expect(documents.data[0]).toMatchObject({ id: 'doc-1', name: 'proposal.pdf' });
+  expect(documentUrl.data.url).toBe('https://files.example.com/proposal.pdf');
+});
+
+test('sends the approved/rejected status in the application review request body', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({ Message: 'Updated' }));
+
+  await expoApi.approveExpoApplication('application-1');
+  await expoApi.rejectExpoApplication('application-2');
+
+  expect(fetchMock.mock.calls.map(([url, options]) => [url, options.method, JSON.parse(options.body)])).toEqual([
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/approve-expo-application/application-1', 'PUT', { status: 'approved' }],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/reject-expo-application/application-2', 'PUT', { status: 'rejected' }]
+  ]);
+});
+
+test('resolves relative document URLs against the configured backend URL', async () => {
+  jest.spyOn(global, 'fetch').mockResolvedValue(response({ Data: { URL: '/uploads/proposal.pdf' } }));
+
+  const result = await expoApi.getExpoApplicationDocumentUrl('application-1', 'doc-1');
+
+  expect(result.data.url).toBe('https://event-sphere-backend-mauve.vercel.app/uploads/proposal.pdf');
+});

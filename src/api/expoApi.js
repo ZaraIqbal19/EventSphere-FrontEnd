@@ -145,6 +145,111 @@ const listEvents = async () => {
 
 const listUpcomingEvents = () => listAttendeeExpos('/attendee/upcoming-expos');
 
+const toExpoApplication = application => ({
+  ...application,
+  id: application.applicationId || application.ApplicationId || application.expoApplicationId || application.ExpoApplicationId || application._id || application.id || '',
+  expoId: application.expoId || application.ExpoId || application.expoID || application.ExpoID || application.expo?._id || application.Expo?._id || '',
+  title: application.expoTitle || application.ExpoTitle || application.title || application.Title || application.name || application.expo?.title || application.Expo?.Title || 'Untitled expo',
+  organizerName: application.organizerName || application.OrganizerName || application.applicantName || application.ApplicantName || application.organizer?.name || application.Organizer?.Name || '',
+  email: application.email || application.Email || application.organizer?.email || application.Organizer?.Email || '',
+  status: application.status || application.Status || 'Pending'
+});
+
+const expoApplicationList = async endpoint => {
+  const { data: response } = await authRequest('GET', `${BASE}/${endpoint}`);
+  const data = response?.data || response;
+  const applications = Array.isArray(data)
+    ? data
+    : ['Applications', 'ExpoApplications', 'ApprovedApplications', 'RejectedApplications', 'Data', 'applications', 'expoApplications', 'data']
+      .map(key => data?.[key])
+      .find(Array.isArray);
+  if (!Array.isArray(applications)) {
+    throw new Error('The expo applications response did not contain an application list.');
+  }
+  return { data: applications.map(toExpoApplication) };
+};
+
+const getExpoApplications = () => expoApplicationList('expo-applications');
+const getApprovedExpoApplications = () => expoApplicationList('approved-expo-applications');
+const getRejectedExpoApplications = () => expoApplicationList('rejected-expo-applications');
+
+const getExpoApplication = async expoId => {
+  if (expoId == null || !String(expoId).trim()) throw new Error('A valid expo ID is required.');
+  const { data: response } = await authRequest(
+    'GET',
+    `${BASE}/expo-applications/${encodeURIComponent(String(expoId).trim())}`
+  );
+  const data = response?.data || response;
+  const application = data?.Application || data?.ExpoApplication || data?.application || data?.Data || data;
+  if (!application || typeof application !== 'object') {
+    throw new Error('The expo application details response was invalid.');
+  }
+  return { data: toExpoApplication(application) };
+};
+
+const reviewExpoApplication = (applicationId, status) => {
+  if (applicationId == null || !String(applicationId).trim()) {
+    throw new Error('A valid expo application ID is required.');
+  }
+  const endpoint = status === 'approved' ? 'approve-expo-application' : 'reject-expo-application';
+  return authRequest(
+    'PUT',
+    `${BASE}/${endpoint}/${encodeURIComponent(String(applicationId).trim())}`,
+    { status }
+  );
+};
+
+const getExpoApplicationDocuments = async applicationId => {
+  if (applicationId == null || !String(applicationId).trim()) throw new Error('A valid application ID is required.');
+  const { data: response } = await authRequest(
+    'GET',
+    `${BASE}/expo-applications-documents/${encodeURIComponent(String(applicationId).trim())}`
+  );
+  const data = response?.data || response;
+  const documents = Array.isArray(data)
+    ? data
+    : ['Documents', 'Data', 'documents', 'data']
+      .map(key => data?.[key])
+      .find(Array.isArray);
+  if (!Array.isArray(documents)) {
+    throw new Error('The expo application documents response did not contain a document list.');
+  }
+  return {
+    data: documents.map(document => ({
+      ...document,
+      id: document.docId || document.DocId || document.DocID || document.documentId || document.DocumentId || document.DocumentID || document._id || document.id || '',
+      name: document.name || document.fileName || document.originalName || document.DocumentName || 'Application document'
+    }))
+  };
+};
+
+const getExpoApplicationDocumentUrl = async (applicationId, documentId) => {
+  if (applicationId == null || !String(applicationId).trim() || documentId == null || !String(documentId).trim()) {
+    throw new Error('A valid application ID and document ID are required.');
+  }
+  const { data: response } = await authRequest(
+    'GET',
+    `${BASE}/expo-application/${encodeURIComponent(String(applicationId).trim())}/${encodeURIComponent(String(documentId).trim())}`
+  );
+  const responseData = response?.data || response;
+  const data = responseData?.Data || responseData?.data || responseData;
+  const url = data?.url || data?.URL || data?.documentUrl || data?.DocumentUrl || data?.DocumentURL
+    || data?.documentURL || data?.downloadUrl || data?.DownloadUrl || data?.fileUrl || data?.FileUrl;
+  if (typeof url !== 'string' || !url.trim()) {
+    throw new Error('The application document response did not contain a document URL.');
+  }
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(url.trim(), process.env.REACT_APP_API_URL);
+  } catch {
+    throw new Error('The application document response contained an invalid URL.');
+  }
+  if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+    throw new Error('The application document URL must use HTTP or HTTPS.');
+  }
+  return { data: { url: parsedUrl.href } };
+};
+
 const getEvent = async id => {
   if (!isAttendee()) return mockApi.request('get', 'expos', null, id);
   if (id == null || !String(id).trim()) throw new Error('A valid expo ID is required.');
@@ -175,5 +280,13 @@ export const expoApi = {
   create: createManaged,
   publishManaged,
   updateManaged,
-  archiveManaged
+  archiveManaged,
+  getExpoApplications,
+  getApprovedExpoApplications,
+  getRejectedExpoApplications,
+  getExpoApplication,
+  approveExpoApplication: applicationId => reviewExpoApplication(applicationId, 'approved'),
+  rejectExpoApplication: applicationId => reviewExpoApplication(applicationId, 'rejected'),
+  getExpoApplicationDocuments,
+  getExpoApplicationDocumentUrl
 };
