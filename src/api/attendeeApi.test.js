@@ -87,3 +87,31 @@ test('loads the attendee expo registrations from the authenticated API', async (
   );
   expect(response.data).toEqual(registrations);
 });
+
+test('loads attendee expo exhibitors, exhibitor profiles, and booth details from authenticated APIs', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const responses = [
+    { Exhibitors: [{ _id: 'exhibitor-1', companyName: 'Northstar Events' }] },
+    { Exhibitor: { _id: 'exhibitor-1', companyName: 'Northstar Events' } },
+    { Booth: { _id: 'booth-1', boothNumber: 'A12' } }
+  ];
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(() => Promise.resolve({
+    ok: true,
+    json: async () => responses.shift()
+  }));
+  const expoId = 'expo-123';
+  const exhibitorId = 'exhibitor-1';
+  const boothId = 'booth-1';
+
+  await Promise.all([
+    attendeeApi.getExpoExhibitors(expoId),
+    attendeeApi.getExhibitorProfile(exhibitorId),
+    attendeeApi.getBoothDetails(boothId)
+  ]);
+
+  expect(fetchMock.mock.calls.map(([url, options]) => [url, options.method, options.headers.Authorization])).toEqual([
+    [`https://event-sphere-backend-mauve.vercel.app/attendee/expo-exhibitors/${expoId}`, 'GET', 'Bearer live-token'],
+    [`https://event-sphere-backend-mauve.vercel.app/attendee/exhibitor-profile/${exhibitorId}`, 'GET', 'Bearer live-token'],
+    [`https://event-sphere-backend-mauve.vercel.app/attendee/booths/${boothId}`, 'GET', 'Bearer live-token']
+  ]);
+});
