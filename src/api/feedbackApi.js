@@ -5,19 +5,27 @@ const isAttendee = () =>
   JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role === 'attendee';
 
 export const feedbackApi = {
-   list: async () => {
+  list: async () => {
     const role = JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role;
     if (role === 'attendee') return { data: [] };
     if (role !== 'organizer') return mockApi.request('get', 'feedback');
 
-    const { data } = await authRequest('GET', '/organizer/feedback?limit=50');
+    const { data: response } = await authRequest('GET', '/organizer/feedback');
+    const data = response?.data || response;
+    const feedback = Array.isArray(data)
+      ? data
+      : data?.Feedback || data?.Data || data?.feedback || data?.data;
+    if (!Array.isArray(feedback)) throw new Error('The organizer feedback response did not contain a feedback list.');
     return {
-      data: data.Feedback.map(item => ({
-        id: item._id,
-        type: item.name || item.email || 'User',
-        message: item.message,
-        status: item.role || 'Received',
-        date: new Date(item.createdAt).toLocaleDateString()
+      data: feedback.map(item => ({
+        ...item,
+        id: item._id || item.id || '',
+        type: item.name || item.Name || item.email || item.Email || 'User',
+        message: item.message || item.Message || '',
+        status: item.role || item.Role || item.status || item.Status || 'Received',
+        date: item.createdAt || item.CreatedAt
+          ? new Date(item.createdAt || item.CreatedAt).toLocaleDateString()
+          : '—'
       }))
     };
   },

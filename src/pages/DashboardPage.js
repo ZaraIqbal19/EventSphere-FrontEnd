@@ -32,8 +32,11 @@ import ExhibitorPaymentHistory from '../components/booths/ExhibitorPaymentHistor
 import ExhibitorManagement from '../components/exhibitors/ExhibitorManagement';
 import AttendeeAccountManagement from '../components/attendees/AttendeeAccountManagement';
 import ExpoApplicationManagement from '../components/expos/ExpoApplicationManagement';
+import OrganizerAnalytics from '../components/organizer/OrganizerAnalytics';
+import OrganizerInbox from '../components/organizer/OrganizerInbox';
+import SupportRequestManagement from '../components/organizer/SupportRequestManagement';
 
-const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Expo Applications', 'expo-applications', FiInbox], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Allocated Booths', 'allocated-booths', FiCheckCircle], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
+const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Expo Applications', 'expo-applications', FiInbox], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Allocated Booths', 'allocated-booths', FiCheckCircle], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Inbox', 'inbox', FiMessageCircle], ['Support requests', 'support-requests', FiHelpCircle], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
 const roleConfig = {
   organizer: { title: 'Organizer', nav: organizerNav },
   exhibitor: {
@@ -242,7 +245,9 @@ export default function DashboardPage() {
           {module === 'payments' && user.role === 'exhibitor' && <ExhibitorPaymentHistory />}
           {module === 'exhibitors' && isOrganizer(user.role) && <ExhibitorManagement notify={notify} />}
           {module === 'schedule' && <Schedule role={user.role} notify={notify} />}
-          {module === 'analytics' && <Analytics />}
+          {module === 'analytics' && (isOrganizer(user.role) ? <OrganizerAnalytics /> : <Analytics />)}
+          {module === 'inbox' && isOrganizer(user.role) && <OrganizerInbox />}
+          {module === 'support-requests' && isOrganizer(user.role) && <SupportRequestManagement notify={notify} />}
           {module === 'communications' && <Communication role={user.role} notify={notify} notifications={notifications} setNotifications={setNotifications} />}
           {module === 'profile' && <Profile user={user} updateUser={updateUser} notify={notify} />}
           {module === 'feedback' && <Feedback notify={notify} />}
@@ -811,18 +816,28 @@ function ManagedSchedule({role,notify}) {
   const [selectedExpoId,setSelectedExpoId]=useState('');
   const [selectedDate,setSelectedDate]=useState('');
   const [loading,setLoading]=useState(true); const [editing,setEditing]=useState(null); const [remove,setRemove]=useState(null);
+  const [error,setError]=useState('');
+  const [saving,setSaving]=useState(false);
   const empty={title:'',date:'2026-10-18',time:'09:00',endTime:'10:00',location:'Main Stage',speaker:'',type:'Session'};
   const [form,setForm]=useState(empty);
-  const load=useCallback(()=>Promise.all([scheduleApi.list(),expoApi.list()])
-    .then(([scheduleResponse,expoResponse])=>{
+  const load=useCallback(async()=>{
+    setLoading(true);
+    setError('');
+    try {
+      const [scheduleResponse,expoResponse]=await Promise.all([scheduleApi.list(),expoApi.list()]);
       const scheduleItems=scheduleResponse.data;
       const expoItems=expoResponse.data;
+      if(!Array.isArray(scheduleItems)||!Array.isArray(expoItems))throw new Error('The schedule or expo response was invalid.');
       setItems(scheduleItems);
       setExpos(expoItems);
       const initialExpoId=selectedExpoId || scheduleItems[0]?.expoId || expoItems[0]?.id || '';
       setSelectedExpoId(initialExpoId);
-    })
-    .finally(()=>setLoading(false)), [selectedExpoId]);
+    } catch(loadError) {
+      setError(loadError.message||'The schedule could not be loaded.');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedExpoId]);
   useEffect(()=>{load()},[load]);
   const selectedExpo=expos.find(expo=>expo.id===selectedExpoId);
   const expoItems=items.filter(item=>item.expoId===selectedExpoId);
@@ -846,12 +861,20 @@ function ManagedSchedule({role,notify}) {
   const save=async e=>{
     e.preventDefault();
     if(!selectedExpoId){notify('Select an expo before saving a session.');return;}
-    if(editing)await scheduleApi.update(editing.id,{...form,expoId:selectedExpoId});
-    else await scheduleApi.create({...form,expoId:selectedExpoId});
-    setEditing(null);setSelectedDate(form.date);await load();notify(editing?'Session updated':'Session created');
+    setSaving(true);
+    try {
+      if(editing)await scheduleApi.update(editing.id,{...form,expoId:selectedExpoId});
+      else await scheduleApi.create({...form,expoId:selectedExpoId});
+      setEditing(null);setSelectedDate(form.date);await load();notify(editing?'Session updated':'Session created');
+    } catch(saveError) {
+      notify(saveError.message||'The session could not be saved.');
+    } finally {
+      setSaving(false);
+    }
   };
   return <>
     <PageHeading eyebrow="Agenda" title="Event schedule" action={isOrganizer(role)&&<button className="btn btn-dark" onClick={()=>open()}><FiPlus/> Add session</button>} />
+    {error&&<p className="events-status events-error" role="alert">{error}<button type="button" className="btn btn-light" onClick={load}>Retry</button></p>}
     {loading?<LoadingRows/>:<>
       <div className="schedule-toolbar panel">
         <label>Expo<select aria-label="Select expo" value={selectedExpoId} onChange={event=>{setSelectedExpoId(event.target.value);setSelectedDate('');}}><option value="">Select an expo</option>{expos.map(expo=><option key={expo.id} value={expo.id}>{expo.title}</option>)}</select></label>
@@ -870,8 +893,8 @@ function ManagedSchedule({role,notify}) {
         <div className="timeline panel">{visibleItems.map(item=><article key={item.id}><time>{item.time}<small>{item.endTime}</small></time><span className={`timeline-dot ${item.type.toLowerCase()}`}/><div><span className="session-type">{item.type}</span><h3>{item.title}</h3><p>{item.location} · {item.speaker}</p></div>{role==='attendee'&&<button className="btn btn-outline-dark" onClick={()=>toggleBookmark(item)}><FiBookmark/> Save</button>}{isOrganizer(role)&&<div className="row-actions"><button aria-label={`Edit ${item.title}`} onClick={()=>open(item)}><FiEdit2/></button><button aria-label={`Delete ${item.title}`} onClick={()=>setRemove(item)}><FiTrash2/></button></div>}</article>)}</div>
       </div>:<div className="empty-state panel">Select an expo to view its schedule.</div>}
     </>}
-    {editing!==null&&<div className="dialog-backdrop" onMouseDown={()=>setEditing(null)}><form className="form-dialog" onMouseDown={e=>e.stopPropagation()} onSubmit={save}><div className="dialog-title"><h3>{editing?'Edit session':'Create session'}</h3><button type="button" onClick={()=>setEditing(null)}>×</button></div><div className="form-grid"><label className="full">Session title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label><label>Date<input type="date" required value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><label>Type<select value={form.type} onChange={e=>setForm({...form,type:e.target.value})}><option>Session</option><option>Workshop</option><option>Keynote</option><option>Panel</option></select></label><label>Start time<input type="time" required value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label><label>End time<input type="time" required value={form.endTime} onChange={e=>setForm({...form,endTime:e.target.value})}/></label><label>Location<input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></label><label>Speaker<input required value={form.speaker} onChange={e=>setForm({...form,speaker:e.target.value})}/></label></div><div className="dialog-actions"><button type="button" className="btn btn-light" onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark">Save session</button></div></form></div>}
-    <ConfirmDialog open={!!remove} title="Delete session" message={`Delete "${remove?.title}"?`} onCancel={()=>setRemove(null)} onConfirm={async()=>{await scheduleApi.remove(remove.id);setRemove(null);await load();notify('Session deleted')}}/>
+    {editing!==null&&<div className="dialog-backdrop" onMouseDown={e=>!saving&&e.target===e.currentTarget&&setEditing(null)}><form className="form-dialog" onMouseDown={e=>e.stopPropagation()} onSubmit={save}><div className="dialog-title"><h3>{editing?'Edit session':'Create session'}</h3><button type="button" disabled={saving} onClick={()=>setEditing(null)}>×</button></div><div className="form-grid"><label className="full">Session title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label><label>Date<input type="date" required value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><label>Type<select value={form.type} onChange={e=>setForm({...form,type:e.target.value})}><option>Session</option><option>Workshop</option><option>Keynote</option><option>Panel</option></select></label><label>Start time<input type="time" required value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label><label>End time<input type="time" required value={form.endTime} onChange={e=>setForm({...form,endTime:e.target.value})}/></label><label>Location<input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></label><label>Speaker<input required value={form.speaker} onChange={e=>setForm({...form,speaker:e.target.value})}/></label></div><div className="dialog-actions"><button type="button" className="btn btn-light" disabled={saving} onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save session'}</button></div></form></div>}
+    <ConfirmDialog open={!!remove} title="Delete session" message={`Delete "${remove?.title}"?`} onCancel={()=>setRemove(null)} onConfirm={async()=>{try{await scheduleApi.remove(remove.id,remove.expoId);setRemove(null);await load();notify('Session deleted')}catch(deleteError){notify(deleteError.message||'The session could not be deleted.')}}}/>
   </>;
 }
 
@@ -1197,13 +1220,57 @@ function AccountProfile({user,notify}) {
 }
 
 function Feedback({notify}) {
-  const [type,setType]=useState('Suggestion'); const [message,setMessage]=useState('');
+  const [type,setType]=useState('Suggestion');
+  const [message,setMessage]=useState('');
   const [history,setHistory]=useState([]);
-  useEffect(()=>{feedbackApi.list().then(response=>setHistory(response.data||[])).catch(()=>setHistory([]));},[]);
-  const submit=async e=>{e.preventDefault();if(!message.trim())return;const response=await feedbackApi.create({type,message,status:'Submitted',date:'Today'});const created=response.data?.data||response.data||{id:Date.now().toString(),type,message,status:'Submitted',date:'Today'};setHistory(items=>[created,...items]);setMessage('');notify('Feedback submitted')};
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const organizerView=JSON.parse(localStorage.getItem('eventsphere_user')||'null')?.role==='organizer';
+  const load=useCallback(async()=>{
+    setLoading(true);
+    setError('');
+    try{
+      const response=await feedbackApi.list();
+      if(!Array.isArray(response?.data))throw new Error('The feedback response did not contain a feedback list.');
+      setHistory(response.data);
+    }catch(loadError){
+      setError(loadError.message||'Feedback could not be loaded.');
+    }finally{
+      setLoading(false);
+    }
+  },[]);
+  useEffect(()=>{load();},[load]);
+  const submit=async e=>{
+    e.preventDefault();
+    if(!message.trim())return;
+    try{
+      const response=await feedbackApi.create({type,message:message.trim(),status:'Submitted',date:'Today'});
+      const created=response.data?.data||response.data;
+      if(!created)throw new Error('The feedback response was invalid.');
+      setHistory(items=>[created,...items]);
+      setMessage('');
+      notify('Feedback submitted');
+    }catch(submitError){
+      notify(submitError.message||'Feedback could not be submitted.');
+    }
+  };
   return <>
-    <PageHeading eyebrow="Support" title="Feedback & support" />
-    <div className="feedback-layout"><form className="panel feedback-form" onSubmit={submit}><h3>How can we help?</h3><div className="feedback-types">{['Suggestion','Issue','Support'].map(t=><button type="button" className={type===t?'active':''} key={t} onClick={()=>setType(t)}>{t}</button>)}</div><label>Tell us more<textarea required value={message} onChange={e=>setMessage(e.target.value)} placeholder="Share details..."/></label><button className="btn btn-dark">Submit feedback</button></form><section className="panel feedback-history"><h3>Feedback history</h3>{history.map(item=><article key={item.id}><div><b>{item.type}</b><p>{item.message}</p></div><span>{item.status}</span><small>{item.date}</small></article>)}</section></div>
+    <PageHeading eyebrow={organizerView?'Organizer feedback':'Support'} title={organizerView?'Feedback received':'Feedback & support'} />
+    <div className="feedback-layout">
+      {!organizerView&&<form className="panel feedback-form" onSubmit={submit}>
+        <h3>How can we help?</h3>
+        <div className="feedback-types">{['Suggestion','Issue','Support'].map(t=><button type="button" className={type===t?'active':''} key={t} onClick={()=>setType(t)}>{t}</button>)}</div>
+        <label>Tell us more<textarea required value={message} onChange={e=>setMessage(e.target.value)} placeholder="Share details..."/></label>
+        <button className="btn btn-dark">Submit feedback</button>
+      </form>}
+      <section className="panel feedback-history">
+        <div className="panel-head"><h3>{organizerView?'Feedback from users':'Feedback history'}</h3><button type="button" className="btn btn-light" disabled={loading} onClick={load}>Refresh</button></div>
+        {error&&<p className="events-status events-error" role="alert">{error}<button type="button" className="btn btn-light" onClick={load}>Retry</button></p>}
+        {loading?<p role="status" className="empty-table">Loading feedback…</p>:history.length
+          ?history.map((item,index)=><article key={item.id||index}><div><b>{item.type}</b><p>{item.message}</p></div><span>{item.status}</span><small>{item.date}</small></article>)
+          :!error&&<p className="empty-table">No feedback received yet.</p>}
+      </section>
+    </div>
   </>;
 }
 

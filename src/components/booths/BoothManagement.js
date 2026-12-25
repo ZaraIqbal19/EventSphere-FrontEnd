@@ -10,6 +10,7 @@ import { expos as mockExpos } from '../../mock-data/core';
 import { expoApi } from '../../api/expoApi';
 import { downloadDemoPaymentReceipt } from '../../utils/demoPaymentReceipt';
 import './boothManagement.css';
+import ExpoBoothManagement from './ExpoBoothManagement';
 
 const boothStatuses = ['Available', 'Reserved', 'Booked', 'Unavailable'];
 
@@ -60,6 +61,24 @@ function getBulkBoothDefaults(booths) {
 }
 
 export default function BoothManagement({ role, notify }) {
+  if (role !== 'organizer') return <BoothManagementContent role={role} notify={notify} />;
+  return <OrganizerBoothManagement notify={notify} />;
+}
+
+function OrganizerBoothManagement({ notify }) {
+  const [view, setView] = useState('floors');
+  const tabs = (
+    <div className="organizer-booth-tabs" role="tablist" aria-label="Organizer booth sections">
+      <button type="button" role="tab" aria-selected={view === 'floors'} className={view === 'floors' ? 'active' : ''} onClick={() => setView('floors')}>Floors & booth inventory</button>
+      <button type="button" role="tab" aria-selected={view === 'expos'} className={view === 'expos' ? 'active' : ''} onClick={() => setView('expos')}>Expo booths & assignments</button>
+    </div>
+  );
+  return view === 'floors'
+    ? <BoothManagementContent role="organizer" notify={notify} organizerTabs={tabs} />
+    : <ExpoBoothManagement notify={notify} tabs={tabs} />;
+}
+
+function BoothManagementContent({ role, notify, organizerTabs }) {
   const navigate = useNavigate();
   const {
     floors,
@@ -492,6 +511,7 @@ export default function BoothManagement({ role, notify }) {
           </button>
         )}
       </header>
+      {organizerTabs}
 
       <div className="booth-status-legend" aria-label="Booth status legend">
         {boothStatuses.map(status => (
