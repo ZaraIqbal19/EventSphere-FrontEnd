@@ -39,6 +39,11 @@ const roleConfig = {
 };
 
 const isOrganizer = role => role === 'organizer';
+const getDashboardModule = pathname => {
+  const normalizedPath = pathname.replace(/\/+$/, '');
+  if (normalizedPath === '/organizer/dashboard/summary') return 'overview';
+  return normalizedPath.split('/')[2] || 'overview';
+};
 
 export default function DashboardPage() {
   const { user, logout, updateUser, applyExhibitor, isAuthenticated } = useAuth();
@@ -46,7 +51,7 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [module, setModule] = useState(location.pathname.split('/')[2] || 'overview');
+  const [module, setModule] = useState(getDashboardModule(location.pathname));
   const [toast, setToast] = useState('');
   const [notifications, setNotifications] = useState([]);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -62,8 +67,7 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    const pathModule = location.pathname.split('/')[2];
-    if (pathModule) setModule(pathModule);
+    setModule(getDashboardModule(location.pathname));
   }, [location.pathname]);
 
   const selectModule = key => {
