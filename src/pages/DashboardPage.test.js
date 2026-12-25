@@ -1,9 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { analyticsApi } from '../api/analyticsApi';
+import { expoApi } from '../api/expoApi';
 import { notificationApi } from '../api/notificationApi';
 import { useAuth } from '../context/AuthContext';
-import { getDashboardModule, getOrganizerSummaryMetrics } from './DashboardPage';
+import { getDashboardModule, getOrganizerSummaryMetrics, validateExpoForm } from './DashboardPage';
 import DashboardPage from './DashboardPage';
 
 jest.mock('../api/analyticsApi', () => ({
@@ -17,6 +18,18 @@ jest.mock('../api/analyticsApi', () => ({
 jest.mock('../api/notificationApi', () => ({
   notificationApi: { list: jest.fn() }
 }));
+jest.mock('../api/expoApi', () => ({
+  expoApi: {
+    listManaged: jest.fn(),
+    listDraft: jest.fn(),
+    listPublishedManaged: jest.fn(),
+    getManaged: jest.fn(),
+    createManaged: jest.fn(),
+    publishManaged: jest.fn(),
+    updateManaged: jest.fn(),
+    archiveManaged: jest.fn()
+  }
+}));
 jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('../context/ThemeContext', () => ({ useTheme: () => ({ theme: 'light' }) }));
 
@@ -29,6 +42,7 @@ beforeEach(() => {
     isAuthenticated: true
   });
   notificationApi.list.mockResolvedValue({ data: [] });
+  expoApi.listManaged.mockResolvedValue({ data: [] });
   analyticsApi.getAdminDashboard.mockResolvedValue({ data: { Message: 'Organizer dashboard loaded.' } });
   analyticsApi.getDashboardSummary.mockResolvedValue({
     data: {
@@ -93,4 +107,102 @@ test('loads dashboard on organizer entry and summary metrics on the overview', a
   const totalEventsCard = await screen.findByText('Total events');
   expect(within(totalEventsCard.closest('article')).getByText('2')).toBeInTheDocument();
   expect(await screen.findByRole('status')).toHaveTextContent('Organizer dashboard loaded.');
+});
+
+test('create expo form disables past dates, requires end date after start, and uses PKR statuses', async () => {
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer/expos']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: /Create event/ }));
+
+  const startDate = screen.getByLabelText('Start date');
+  const endDate = screen.getByLabelText('End date');
+  const today = new Date();
+  const todayValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowValue = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+
+  expect(startDate).toHaveAttribute('min', todayValue);
+  expect(endDate).toHaveAttribute('min', todayValue);
+  fireEvent.change(startDate, { target: { value: tomorrowValue } });
+  expect(endDate).toHaveAttribute('min', tomorrowValue);
+
+  expect(within(screen.getByLabelText('Status')).getAllByRole('option').map(option => option.textContent))
+    .toEqual(['Planning', 'Published']);
+  expect(screen.getByLabelText('General admission price (PKR)')).toBeInTheDocument();
+  expect(screen.getByLabelText('VIP price (PKR)')).toBeInTheDocument();
+});
+
+test('validates event dates, status, PKR prices and ticket capacity before saving', () => {
+  const validForm = {
+    title: 'Tech Expo',
+    theme: 'Technology',
+    location: 'Karachi',
+    description: 'A technology event',
+    date: '2027-01-10',
+    endDate: '2027-01-11',
+    status: 'Planning',
+    ticketPrice: '2500',
+    ticketCapacity: '100',
+    vipTicketPrice: '5000',
+    vipTicketCapacity: '20'
+  };
+
+  expect(validateExpoForm({ ...validForm, date: '2026-12-24' }, '2026-12-25'))
+    .toBe('Start date cannot be in the past.');
+  expect(validateExpoForm({ ...validForm, date: '2026-12-25', endDate: '2026-12-24' }, '2026-12-25'))
+    .toBe('End date cannot be in the past.');
+  expect(validateExpoForm({ ...validForm, endDate: '2027-01-09' }, '2026-12-25'))
+    .toBe('End date cannot be before the start date.');
+  expect(validateExpoForm({ ...validForm, status: 'Completed' }, '2026-12-25'))
+    .toBe('Choose Planning or Published status.');
+  expect(validateExpoForm({ ...validForm, ticketPrice: '-1' }, '2026-12-25'))
+    .toBe('Enter valid ticket prices in PKR.');
+  expect(validateExpoForm(validForm, '2026-12-25')).toBe('');
+});
+
+test('publishing a newly created expo uses the publish API and submits PKR ticket data', async () => {
+  expoApi.createManaged.mockResolvedValue({ data: { id: 'new-expo' } });
+  const start = new Date();
+  start.setDate(start.getDate() + 1);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  const dateValue = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer/expos']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: /Create event/ }));
+  fireEvent.change(screen.getByLabelText('Event title'), { target: { value: 'Tech Expo' } });
+  fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'Technology' } });
+  fireEvent.change(screen.getByLabelText('Start date'), { target: { value: dateValue(start) } });
+  fireEvent.change(screen.getByLabelText('End date'), { target: { value: dateValue(end) } });
+  fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Karachi' } });
+  fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'Published' } });
+  fireEvent.change(screen.getByLabelText('General admission price (PKR)'), { target: { value: '2500' } });
+  fireEvent.change(screen.getByLabelText('VIP price (PKR)'), { target: { value: '5000' } });
+  fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A technology event' } });
+  fireEvent.submit(screen.getByRole('button', { name: 'Save expo' }).closest('form'));
+
+  await waitFor(() => {
+    expect(expoApi.createManaged).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'Published',
+      currency: 'PKR',
+      ticketPrice: 2500,
+      vipTicketPrice: 5000
+    }));
+    expect(expoApi.publishManaged).toHaveBeenCalledWith('new-expo');
+  });
 });

@@ -65,6 +65,28 @@ export const getOrganizerSummaryMetrics = summary => {
 };
 
 const formatCount = value => value == null ? '—' : Number(value).toLocaleString();
+const toDateInputValue = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+export const validateExpoForm = (form, today, allowPastDates = false) => {
+  if (![form.title, form.theme, form.location, form.description].every(value => value?.trim())) {
+    return 'Complete all required event details.';
+  }
+  if (!form.date || !form.endDate) return 'Select both event dates.';
+  if (!allowPastDates && form.date < today) return 'Start date cannot be in the past.';
+  if (!allowPastDates && form.endDate < today) return 'End date cannot be in the past.';
+  if (form.endDate < form.date) return 'End date cannot be before the start date.';
+  if (!['Planning', 'Published'].includes(form.status)) return 'Choose Planning or Published status.';
+
+  const prices = [form.ticketPrice, form.vipTicketPrice];
+  if (prices.some(price => price === '' || !Number.isFinite(Number(price)) || Number(price) < 0)) {
+    return 'Enter valid ticket prices in PKR.';
+  }
+  const capacities = [form.ticketCapacity, form.vipTicketCapacity];
+  if (capacities.some(capacity => !Number.isInteger(Number(capacity)) || Number(capacity) < 1)) {
+    return 'Ticket capacity must be a whole number greater than zero.';
+  }
+  return '';
+};
 
 export default function DashboardPage() {
   const { user, logout, updateUser } = useAuth();
@@ -275,8 +297,12 @@ function Expos({ role, notify }) {
   const [query,setQuery]=useState('');
   const [status,setStatus]=useState('All statuses');
   const [editing,setEditing]=useState(null); const [remove,setRemove]=useState(null);
-  const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',ticketPrice:25,ticketCapacity:5000,vipTicketPrice:75,vipTicketCapacity:500};
+  const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',ticketPrice:'',ticketCapacity:5000,vipTicketPrice:'',vipTicketCapacity:500};
   const [form,setForm]=useState(empty);
+  const today = toDateInputValue(new Date());
+  const endDateMin = editing
+    ? form.date
+    : form.date && form.date > today ? form.date : today;
   const load=useCallback(()=>{
     setLoading(true);
     const request = isOrganizer(role)
@@ -316,14 +342,15 @@ function Expos({ role, notify }) {
       const response = isOrganizer(role) ? await expoApi.getManaged(item.id) : await expoApi.get(item.id);
       const selected = response.data?.data || response.data;
       setEditing(selected);
-      const tickets=getTicketTypes(selected);
+      const tickets=Array.isArray(selected.ticketTypes) ? getTicketTypes(selected) : [];
       setForm({
         ...empty,
         ...selected,
-        ticketPrice:tickets.find(ticket=>ticket.id==='general-admission')?.price ?? empty.ticketPrice,
-        ticketCapacity:tickets.find(ticket=>ticket.id==='general-admission')?.capacity ?? empty.ticketCapacity,
-        vipTicketPrice:tickets.find(ticket=>ticket.id==='vip')?.price ?? empty.vipTicketPrice,
-        vipTicketCapacity:tickets.find(ticket=>ticket.id==='vip')?.capacity ?? empty.vipTicketCapacity
+        status: selected.status === 'Published' ? 'Published' : 'Planning',
+        ticketPrice:selected.ticketPrice ?? tickets.find(ticket=>ticket.id==='general-admission')?.price ?? empty.ticketPrice,
+        ticketCapacity:selected.ticketCapacity ?? tickets.find(ticket=>ticket.id==='general-admission')?.capacity ?? empty.ticketCapacity,
+        vipTicketPrice:selected.vipTicketPrice ?? tickets.find(ticket=>ticket.id==='vip')?.price ?? empty.vipTicketPrice,
+        vipTicketCapacity:selected.vipTicketCapacity ?? tickets.find(ticket=>ticket.id==='vip')?.capacity ?? empty.vipTicketCapacity
       });
     } catch (error) {
       notify(error?.message || 'Expo details could not be loaded.');
@@ -331,6 +358,11 @@ function Expos({ role, notify }) {
   };
   const save=async event=>{
     event.preventDefault();
+    const validationError = validateExpoForm(form, today, Boolean(editing));
+    if (validationError) {
+      notify(validationError);
+      return;
+    }
     const ticketSettings={
       ticketPrice:Number(form.ticketPrice),
       ticketCapacity:Number(form.ticketCapacity),
@@ -340,15 +372,24 @@ function Expos({ role, notify }) {
         {id:'general-admission',name:'General Admission',price:Number(form.ticketPrice),capacity:Number(form.ticketCapacity),available:true},
         {id:'vip',name:'VIP',price:Number(form.vipTicketPrice),capacity:Number(form.vipTicketCapacity),available:true}
       ],
-      currency:'USD'
+      currency:'PKR'
     };
     try {
       if(editing) {
         const expoUpdates = {...form,...ticketSettings,attendees:editing.attendees||0,exhibitors:editing.exhibitors||0};
-        if (isOrganizer(role)) await expoApi.updateManaged(editing.id, expoUpdates);
-        else await expoApi.update(editing.id, expoUpdates);
+        if (isOrganizer(role)) {
+          const shouldPublish = form.status === 'Published' && editing.status !== 'Published';
+          await expoApi.updateManaged(editing.id, {
+            ...expoUpdates,
+            ...(shouldPublish && { status: 'Planning' })
+          });
+          if (shouldPublish) await expoApi.publishManaged(editing.id);
+        } else await expoApi.update(editing.id, expoUpdates);
       }
-      else await expoApi.create({...form,...ticketSettings,attendees:0,exhibitors:0});
+      else if (isOrganizer(role)) {
+        const created = await expoApi.createManaged({...form,...ticketSettings,attendees:0,exhibitors:0});
+        if (form.status === 'Published') await expoApi.publishManaged(created.data.id);
+      } else await expoApi.create({...form,...ticketSettings,attendees:0,exhibitors:0});
       setEditing(null);await load();notify(editing?'Expo updated successfully':'Expo created successfully');
     } catch (error) {
       notify(error?.message || 'Expo could not be saved.');
@@ -373,7 +414,26 @@ function Expos({ role, notify }) {
     <PageHeading eyebrow="Event portfolio" title={role==='exhibitor'?'My expos':'Event management'} action={isOrganizer(role)&&<button className="btn btn-dark" onClick={()=>open()}><FiPlus /> Create event</button>} />
     {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input aria-label="Search events" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search events" /></div><select aria-label="Filter events by status" value={status} onChange={event=>setStatus(event.target.value)}><option>All statuses</option><option>Published</option><option>Planning</option><option>Completed</option></select></div>
       <div className="table-responsive"><table><thead><tr><th>Event</th><th>Date</th><th>Location</th><th>Status</th><th>Exhibitors</th>{isOrganizer(role)&&<th>Actions</th>}</tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><b>{item.title}</b><small>{item.theme}</small></td><td>{item.date}</td><td>{item.location}</td><td><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></td><td>{item.exhibitors}</td>{isOrganizer(role)&&<td><div className="row-actions">{item.status?.toLowerCase() !== 'published' && <button aria-label={`Publish ${item.title}`} onClick={async()=>{try{await expoApi.publishManaged(item.id);await load();notify('Expo published successfully');}catch(error){notify(error?.message||'Expo could not be published.')}}}><FiCheck/></button>}<button aria-label={`Edit ${item.title}`} onClick={()=>open(item)}><FiEdit2/></button><button aria-label={`Delete ${item.title}`} onClick={()=>setRemove(item)}><FiTrash2/></button></div></td>}</tr>)}</tbody></table>{filtered.length===0&&<div className="empty-table">No events match your filters.</div>}</div></div>}
-    {editing!==null&&<div className="dialog-backdrop" onMouseDown={()=>setEditing(null)}><form className="form-dialog" onMouseDown={e=>e.stopPropagation()} onSubmit={save}><div className="dialog-title"><h3>{editing?'Edit expo':'Create expo'}</h3><button type="button" onClick={()=>setEditing(null)}>×</button></div><div className="form-grid"><label>Event title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label><label>Theme<input required value={form.theme} onChange={e=>setForm({...form,theme:e.target.value})}/></label><label>Start date<input type="date" required value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><label>End date<input type="date" required value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})}/></label><label>Start time<input type="time" value={form.startTime||''} onChange={e=>setForm({...form,startTime:e.target.value})}/></label><label>Location<input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></label><label>Status<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Planning</option><option>Published</option><option>Completed</option></select></label><label>General admission price (USD)<input type="number" min="0" step="0.01" required value={form.ticketPrice} onChange={e=>setForm({...form,ticketPrice:e.target.value})}/></label><label>General admission capacity<input type="number" min="1" step="1" required value={form.ticketCapacity} onChange={e=>setForm({...form,ticketCapacity:e.target.value})}/></label><label>VIP price (USD)<input type="number" min="0" step="0.01" required value={form.vipTicketPrice} onChange={e=>setForm({...form,vipTicketPrice:e.target.value})}/></label><label>VIP capacity<input type="number" min="1" step="1" required value={form.vipTicketCapacity} onChange={e=>setForm({...form,vipTicketCapacity:e.target.value})}/></label><label className="full">Description<textarea required value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label></div><div className="dialog-actions"><button type="button" className="btn btn-light" onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark">Save expo</button></div></form></div>}
+    {editing!==null&&<div className="dialog-backdrop" onMouseDown={e=>e.target===e.currentTarget&&setEditing(null)}>
+      <form className="form-dialog" onMouseDown={e=>e.stopPropagation()} onSubmit={save}>
+        <div className="dialog-title"><h3>{editing?'Edit expo':'Create expo'}</h3><button type="button" onClick={()=>setEditing(null)}>×</button></div>
+        <div className="form-grid">
+          <label>Event title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
+          <label>Theme<input required value={form.theme} onChange={e=>setForm({...form,theme:e.target.value})}/></label>
+          <label>Start date<input type="date" required min={editing?undefined:today} value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label>
+          <label>End date<input type="date" required min={endDateMin||undefined} value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})}/></label>
+          <label>Start time<input type="time" value={form.startTime||''} onChange={e=>setForm({...form,startTime:e.target.value})}/></label>
+          <label>Location<input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></label>
+          <label>Status<select required value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="Planning">Planning</option><option value="Published">Published</option></select></label>
+          <label>General admission price (PKR)<input type="number" min="0" step="0.01" required value={form.ticketPrice} onChange={e=>setForm({...form,ticketPrice:e.target.value})}/></label>
+          <label>General admission capacity<input type="number" min="1" step="1" required value={form.ticketCapacity} onChange={e=>setForm({...form,ticketCapacity:e.target.value})}/></label>
+          <label>VIP price (PKR)<input type="number" min="0" step="0.01" required value={form.vipTicketPrice} onChange={e=>setForm({...form,vipTicketPrice:e.target.value})}/></label>
+          <label>VIP capacity<input type="number" min="1" step="1" required value={form.vipTicketCapacity} onChange={e=>setForm({...form,vipTicketCapacity:e.target.value})}/></label>
+          <label className="full">Description<textarea required value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
+        </div>
+        <div className="dialog-actions"><button type="button" className="btn btn-light" onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark">Save expo</button></div>
+      </form>
+    </div>}
     <ConfirmDialog open={!!remove} title={isOrganizer(role) ? 'Cancel expo' : 'Delete expo'} message={isOrganizer(role) ? `Cancel "${remove?.title}"? Expos with registrations or applications will be archived instead of permanently deleted.` : `Delete "${remove?.title}"? This action cannot be undone.`} onCancel={()=>setRemove(null)} onConfirm={removeItem}/>
   </>;
 }
