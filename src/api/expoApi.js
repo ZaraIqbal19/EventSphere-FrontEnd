@@ -148,11 +148,11 @@ const getEvent = async id => {
 
 export const expoApi = {
   ...createService('expos'),
-    list: listEvents,
+  list: listEvents,
   listUpcoming: listUpcomingEvents,
   get: getEvent, // public/exhibitor screens are still on mock data
-    register: id => authRequest('POST', `/attendee/register-expo/${encodeURIComponent(id)}`),
-  unregister: id => authRequest('DELETE', `/attendee/expos/${id}/register`),
+  register: id => authRequest('POST', `/attendee/register-expo/${encodeURIComponent(id)}`),
+  unregister: id => authRequest('DELETE', `/attendee/cancel-expo-registration/${encodeURIComponent(id)}`),
   listManaged,
   listDraft,
   listPublishedManaged,
