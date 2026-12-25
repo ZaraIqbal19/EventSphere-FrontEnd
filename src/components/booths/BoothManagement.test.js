@@ -148,6 +148,17 @@ test('organizer edits booth details through the selected-floor API', async () =>
   expect(notify).toHaveBeenCalledWith('Booth A01 updated successfully.');
 });
 
+test('opens booth details from the card even if the detail request fails', async () => {
+  const notify = renderBoothManagement('organizer');
+  boothApi.getBoothFromFloor.mockRejectedValue(new Error('Details could not be loaded.'));
+
+  fireEvent.click(screen.getByRole('button', { name: 'View booth A01' }));
+
+  const details = await screen.findByRole('dialog', { name: 'Booth A01' });
+  expect(within(details).getByDisplayValue('Available')).toBeInTheDocument();
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('Details could not be loaded.'));
+});
+
 test('organizer can add multiple sequential booths and duplicate numbers are blocked', async () => {
   const notify = renderBoothManagement('organizer');
   boothApi.createMultipleInFloor.mockClear();

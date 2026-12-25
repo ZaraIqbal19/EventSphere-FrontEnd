@@ -339,9 +339,10 @@ export default function BoothManagement({ role, notify }) {
 
   const viewBoothDetails = async booth => {
     if (!selectedFloor || !floors.some(floor => floor.id === selectedFloor.id)) return;
+    setBoothDetails(booth);
     try {
       const response = await boothApi.getBoothFromFloor(selectedFloor.id, booth.id);
-      setBoothDetails(response.data);
+      setBoothDetails(current => current?.id === booth.id ? response.data : current);
     } catch (error) {
       notify(error?.message || 'Booth details could not be loaded.');
     }

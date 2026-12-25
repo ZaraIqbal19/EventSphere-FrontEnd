@@ -80,7 +80,7 @@ const createOnServer = async (floorId, booth) => {
 const getBoothOnServer = async (floorId, boothId) => {
   const { data: response } = await authRequest(
     'GET',
-    `${BASE}/get-booths/${encodeURIComponent(floorId)}/${encodeURIComponent(boothId)}`
+    `${BASE}/get-booth/${encodeURIComponent(floorId)}/${encodeURIComponent(boothId)}`
   );
   const booth = response?.Booth || response?.booth;
   if (!booth) throw new Error('The booth details response did not contain a booth.');
@@ -163,7 +163,7 @@ export const boothApi = {
     await assertOwnedFloor(floorId);
     return authRequest(
       'DELETE',
-      `${BASE}/delete-booths/${encodeURIComponent(floorId)}/${encodeURIComponent(boothId)}`
+      `${BASE}/delete-booth/${encodeURIComponent(floorId)}/${encodeURIComponent(boothId)}`
     );
   },
   getForExpo: async expoId => ({
