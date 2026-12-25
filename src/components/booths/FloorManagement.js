@@ -5,7 +5,7 @@ import { floorApi } from '../../api/floorApi';
 import { useBoothFloorPlan } from '../../context/BoothFloorContext';
 import ConfirmDialog from '../common/ConfirmDialog';
 
-const emptyFloor = { name: '', number: '0', description: '', expoId: '', maxBooths: '30' };
+const emptyFloor = { name: '', description: '' };
 
 export default function FloorManagement({ notify }) {
   const {
@@ -74,35 +74,32 @@ export default function FloorManagement({ notify }) {
       notify('Floor name must be between 2 and 100 characters.');
       return;
     }
-    if (!Number.isInteger(number) || number < 0) {
-      notify('Floor number must be a whole number greater than or equal to zero.');
-      return;
-    }
-    const duplicateNumber = floors.some(floor => (
-      floor.id !== dialog?.id
-      && floor.expoId === form.expoId
-      && Number(floor.number) === number
-    ));
-    if (duplicateNumber) {
-      notify('This floor number is already in use for the selected expo.');
-      return;
-    }
-    if (dialog && (!Number.isInteger(maxBooths) || maxBooths < 1 || maxBooths > 30)) {
-      notify('Maximum booth capacity must be between 1 and 30.');
-      return;
-    }
 
     setSaving(true);
     const details = {
       name,
-      number,
-      description: form.description.trim(),
-      expoId: form.expoId,
-      maxBooths
+      description: form.description.trim()
     };
     try {
       if (dialog) {
-        await updateFloor(dialog.id, details);
+        if (!Number.isInteger(number) || number < 0) {
+          notify('Floor number must be a whole number greater than or equal to zero.');
+          return;
+        }
+        const duplicateNumber = floors.some(floor => (
+          floor.id !== dialog.id
+          && floor.expoId === form.expoId
+          && Number(floor.number) === number
+        ));
+        if (duplicateNumber) {
+          notify('This floor number is already in use for the selected expo.');
+          return;
+        }
+        if (!Number.isInteger(maxBooths) || maxBooths < 1 || maxBooths > 30) {
+          notify('Maximum booth capacity must be between 1 and 30.');
+          return;
+        }
+        await updateFloor(dialog.id, { ...details, number, expoId: form.expoId, maxBooths });
         notify('Floor updated successfully.');
       } else {
         await addFloor(details);
@@ -242,24 +239,6 @@ export default function FloorManagement({ notify }) {
                   onChange={event => setForm({ ...form, name: event.target.value })}
                 />
               </label>
-              <label>
-                Floor number
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  required
-                  value={form.number}
-                  onChange={event => setForm({ ...form, number: event.target.value })}
-                />
-              </label>
-              <label className="full">
-                Expo <span className="optional-label">Optional</span>
-                <select value={form.expoId} onChange={event => setForm({ ...form, expoId: event.target.value })}>
-                  <option value="">Unassigned</option>
-                  {expos.map(expo => <option key={expo.id} value={expo.id}>{expo.title}</option>)}
-                </select>
-              </label>
               <label className="full">
                 Description <span className="optional-label">Optional</span>
                 <textarea
@@ -268,24 +247,42 @@ export default function FloorManagement({ notify }) {
                   onChange={event => setForm({ ...form, description: event.target.value })}
                 />
               </label>
-              {dialog ? (
-                <label>
-                  Maximum booth capacity
-                  <input
-                    type="number"
-                    min="1"
-                    max="30"
-                    step="1"
-                    required
-                    value={form.maxBooths}
-                    onChange={event => setForm({ ...form, maxBooths: event.target.value })}
-                  />
-                </label>
-              ) : (
-                <p className="full">New floors start with a maximum capacity of 30 booths.</p>
+              {dialog && (
+                <>
+                  <label>
+                    Floor number
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      required
+                      value={form.number}
+                      onChange={event => setForm({ ...form, number: event.target.value })}
+                    />
+                  </label>
+                  <label className="full">
+                    Expo <span className="optional-label">Optional</span>
+                    <select value={form.expoId} onChange={event => setForm({ ...form, expoId: event.target.value })}>
+                      <option value="">Unassigned</option>
+                      {expos.map(expo => <option key={expo.id} value={expo.id}>{expo.title}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Maximum booth capacity
+                    <input
+                      type="number"
+                      min="1"
+                      max="30"
+                      step="1"
+                      required
+                      value={form.maxBooths}
+                      onChange={event => setForm({ ...form, maxBooths: event.target.value })}
+                    />
+                  </label>
+                  <p className="full events-status">Floor number and expo assignment are saved in this browser; the API stores the floor name, description, and booth capacity.</p>
+                </>
               )}
             </div>
-            <p className="events-status">Floor number and expo assignment are saved in this browser; the API stores the floor name, description, and booth capacity.</p>
             <div className="dialog-actions">
               <button type="button" className="btn btn-light" disabled={saving} onClick={() => setDialog(null)}>Cancel</button>
               <button type="submit" className="btn btn-dark" disabled={saving}>

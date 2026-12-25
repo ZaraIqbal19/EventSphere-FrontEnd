@@ -44,7 +44,7 @@ beforeEach(() => {
     }
   });
   floorApi.create.mockResolvedValue({
-    data: { id: 'floor-new', name: 'Upper Hall', number: 2, maxBooths: 30 }
+    data: { id: 'floor-new', name: 'Upper Hall', number: 0, expoId: '', maxBooths: 30 }
   });
   floorApi.update.mockResolvedValue({
     data: { id: 'floor-ground', name: 'Ground Floor', number: 0, maxBooths: 20 }
@@ -52,42 +52,23 @@ beforeEach(() => {
   floorApi.remove.mockResolvedValue({ data: { Message: 'Deleted' } });
 });
 
-test('creates a floor through the shared floor context', async () => {
+test('creates a floor using only its name and description', async () => {
   renderPage();
 
   fireEvent.click(screen.getByRole('button', { name: 'Create floor' }));
   fireEvent.change(screen.getByLabelText('Floor name'), { target: { value: 'Upper Hall' } });
-  fireEvent.change(screen.getByLabelText('Floor number'), { target: { value: '3' } });
-  await screen.findByRole('option', { name: 'Spring Expo' });
-  fireEvent.change(screen.getByLabelText(/Expo/), { target: { value: 'e1' } });
   fireEvent.change(screen.getByLabelText(/Description/), { target: { value: 'New exhibition area' } });
   const dialog = screen.getByRole('dialog', { name: 'Create floor' });
+  expect(within(dialog).queryByLabelText('Floor number')).not.toBeInTheDocument();
+  expect(within(dialog).queryByLabelText(/Expo/)).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Create floor' }));
 
   await waitFor(() => expect(floorApi.create).toHaveBeenCalledWith({
     name: 'Upper Hall',
-    number: 3,
-    description: 'New exhibition area',
-    expoId: 'e1',
-    maxBooths: 30
+    description: 'New exhibition area'
   }));
   expect(await screen.findByText('Upper Hall')).toBeInTheDocument();
   expect(notify).toHaveBeenCalledWith('Floor created successfully.');
-});
-
-test('rejects a duplicate floor number for the same expo', async () => {
-  renderPage();
-
-  fireEvent.click(screen.getByRole('button', { name: 'Create floor' }));
-  await screen.findByRole('option', { name: 'Spring Expo' });
-  fireEvent.change(screen.getByLabelText('Floor name'), { target: { value: 'Duplicate Floor' } });
-  fireEvent.change(screen.getByLabelText('Floor number'), { target: { value: '0' } });
-  fireEvent.change(screen.getByLabelText(/Expo/), { target: { value: 'e1' } });
-  const dialog = screen.getByRole('dialog', { name: 'Create floor' });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Create floor' }));
-
-  expect(notify).toHaveBeenCalledWith('This floor number is already in use for the selected expo.');
-  expect(floorApi.create).not.toHaveBeenCalled();
 });
 
 test('loads floor details and saves the edited booth capacity', async () => {

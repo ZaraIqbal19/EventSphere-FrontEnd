@@ -39,9 +39,8 @@ export const floorApi = {
     return { data: data.Floors.map(toFloor) };
   },
   get,
-  create: async ({ name, description, number, expoId }) => {
+  create: async ({ name, description }) => {
     const { data } = await authRequest('POST', `${BASE}/create-floor`, { floorName: name, description });
-    saveExtras(data.Floor._id || data.Floor.id, { number, expoId });
     return { data: toFloor(data.Floor) };
   },
   update,

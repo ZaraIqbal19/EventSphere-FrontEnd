@@ -48,12 +48,7 @@ test('uses organizer floor CRUD routes and maps API floor fields', async () => {
     boothCount: 3
   });
   await floorApi.get('floor-1');
-  const created = await floorApi.create({
-    name: 'Upper Floor',
-    description: 'Exhibitor area',
-    number: 2,
-    expoId: 'expo-1'
-  });
+  const created = await floorApi.create({ name: 'Upper Floor', description: 'Exhibitor area' });
   await floorApi.update('floor-1', {
     name: 'Ground Level',
     description: 'Updated',
@@ -63,7 +58,7 @@ test('uses organizer floor CRUD routes and maps API floor fields', async () => {
   });
   await floorApi.remove('floor-1');
 
-  expect(created.data).toMatchObject({ id: 'floor-2', name: 'Upper Floor', number: 2, expoId: 'expo-1' });
+  expect(created.data).toMatchObject({ id: 'floor-2', name: 'Upper Floor', number: 0, expoId: '' });
   const calls = fetchMock.mock.calls.map(([url, options]) => ({
     path: String(url).slice(String(url).indexOf('/organizer')),
     method: options.method,

@@ -73,17 +73,18 @@ test('organizer can add a floor and add a booth to it', async () => {
   const notify = renderBoothManagement('organizer');
   boothApi.createInFloor.mockResolvedValue({ data: { id: 'booth-created' } });
   floorApi.create.mockResolvedValue({
-    data: { id: 'floor-created', name: 'Third Floor', number: 3, description: '', expoId: 'e2', maxBooths: 30 }
+    data: { id: 'floor-created', name: 'Third Floor', number: 0, description: '', expoId: '', maxBooths: 30 }
   });
 
   fireEvent.click(screen.getByRole('button', { name: 'Add Floor' }));
   const floorDialog = screen.getByRole('dialog', { name: 'Add a floor' });
   fireEvent.change(within(floorDialog).getByLabelText('Floor name'), { target: { value: 'Third Floor' } });
-  fireEvent.change(within(floorDialog).getByLabelText('Floor number'), { target: { value: '3' } });
-  fireEvent.change(within(floorDialog).getByLabelText('Select event / expo'), { target: { value: 'e2' } });
+  expect(within(floorDialog).queryByLabelText('Floor number')).not.toBeInTheDocument();
+  expect(within(floorDialog).queryByLabelText('Select event / expo')).not.toBeInTheDocument();
   fireEvent.click(within(floorDialog).getByRole('button', { name: 'Add Floor' }));
 
   expect(await screen.findByRole('tab', { name: /Third Floor/ })).toBeInTheDocument();
+  expect(floorApi.create).toHaveBeenCalledWith({ name: 'Third Floor', description: '' });
   fireEvent.click(screen.getByRole('tab', { name: /Third Floor/ }));
   fireEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Add Booth' }));
   const boothDialog = screen.getByRole('dialog', { name: 'Add a booth' });
