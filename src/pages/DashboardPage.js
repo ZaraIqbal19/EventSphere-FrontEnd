@@ -394,23 +394,34 @@ function Expos({ role, notify }) {
       setForm(empty);
       return;
     }
+    let selected = item;
     try {
-      const response = isOrganizer(role) ? await expoApi.getManaged(item.id) : await expoApi.get(item.id);
-      const selected = response.data?.data || response.data;
-      setEditing(selected);
-      const tickets=Array.isArray(selected.ticketTypes) ? getTicketTypes(selected) : [];
-      setForm({
-        ...empty,
-        ...selected,
-        status: selected.status === 'Published' ? 'Published' : 'Planning',
-        ticketPrice:selected.ticketPrice ?? tickets.find(ticket=>ticket.id==='general-admission')?.price ?? empty.ticketPrice,
-        ticketCapacity:selected.ticketCapacity ?? tickets.find(ticket=>ticket.id==='general-admission')?.capacity ?? empty.ticketCapacity,
-        vipTicketPrice:selected.vipTicketPrice ?? tickets.find(ticket=>ticket.id==='vip')?.price ?? empty.vipTicketPrice,
-        vipTicketCapacity:selected.vipTicketCapacity ?? tickets.find(ticket=>ticket.id==='vip')?.capacity ?? empty.vipTicketCapacity
-      });
+      if (isOrganizer(role)) {
+        try {
+          const response = await expoApi.getManaged(item.id);
+          selected = response.data?.data || response.data;
+        } catch (error) {
+          if (error?.status !== 404 || error?.message !== 'Route not found') throw error;
+        }
+      } else {
+        const response = await expoApi.get(item.id);
+        selected = response.data?.data || response.data;
+      }
     } catch (error) {
       notify(error?.message || 'Expo details could not be loaded.');
+      return;
     }
+    setEditing(selected);
+    const tickets=Array.isArray(selected.ticketTypes) ? getTicketTypes(selected) : [];
+    setForm({
+      ...empty,
+      ...selected,
+      status: selected.status === 'Published' ? 'Published' : 'Planning',
+      ticketPrice:selected.ticketPrice ?? tickets.find(ticket=>ticket.id==='general-admission')?.price ?? empty.ticketPrice,
+      ticketCapacity:selected.ticketCapacity ?? tickets.find(ticket=>ticket.id==='general-admission')?.capacity ?? empty.ticketCapacity,
+      vipTicketPrice:selected.vipTicketPrice ?? tickets.find(ticket=>ticket.id==='vip')?.price ?? empty.vipTicketPrice,
+      vipTicketCapacity:selected.vipTicketCapacity ?? tickets.find(ticket=>ticket.id==='vip')?.capacity ?? empty.vipTicketCapacity
+    });
   };
   const save=async event=>{
     event.preventDefault();

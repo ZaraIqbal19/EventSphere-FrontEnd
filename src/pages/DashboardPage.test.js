@@ -206,3 +206,34 @@ test('publishing a newly created expo uses the publish API and submits PKR ticke
     expect(expoApi.publishManaged).toHaveBeenCalledWith('new-expo');
   });
 });
+
+test('opens edit form from the expo list when the backend detail route is missing', async () => {
+  const item = {
+    id: 'expo-1',
+    title: 'Existing Expo',
+    theme: 'Technology',
+    location: 'Karachi',
+    description: 'An existing event',
+    date: '2027-01-10',
+    endDate: '2027-01-11',
+    startTime: '09:00',
+    status: 'Published'
+  };
+  expoApi.listManaged.mockResolvedValue({ data: [item] });
+  expoApi.getManaged.mockRejectedValue(Object.assign(new Error('Route not found'), { status: 404 }));
+
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer/expos']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Existing Expo' }));
+
+  expect(await screen.findByRole('heading', { name: 'Edit expo' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Event title')).toHaveValue('Existing Expo');
+  expect(expoApi.getManaged).toHaveBeenCalledWith('expo-1');
+});
