@@ -272,9 +272,16 @@ export default function AllocatedBooths({ notify }) {
             onSubmit={editingNotes ? saveNotes : event => event.preventDefault()}
           >
             <div className="dialog-title">
-              <h3 id="allocated-booth-title">
-                {editingNotes ? 'Edit allocation notes' : `Booth ${selectedAllocation.boothNumber || ''}`}
-              </h3>
+              <div>
+                <h3 id="allocated-booth-title">
+                  {editingNotes ? 'Edit allocation notes' : `Booth ${selectedAllocation.boothNumber || ''}`}
+                </h3>
+                {editingNotes && (
+                  <p className="allocated-booth-note-context">
+                    {selectedAllocation.expoTitle || 'Expo'} · Booth {selectedAllocation.boothNumber || '—'}
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
                 aria-label="Close dialog"
@@ -287,16 +294,24 @@ export default function AllocatedBooths({ notify }) {
             {detailLoading && <p role="status">Loading allocation details…</p>}
             {detailError && <p role="alert">{detailError}</p>}
             {editingNotes ? (
-              <label>
-                Notes
-                <textarea
-                  aria-label="Allocation notes"
-                  rows="4"
-                  maxLength="500"
-                  value={notes}
-                  onChange={event => setNotes(event.target.value)}
-                />
-              </label>
+              <div className="allocated-booth-note-editor">
+                <label className="allocated-booth-note-field" htmlFor="allocated-booth-notes">
+                  <span>Notes</span>
+                  <textarea
+                    id="allocated-booth-notes"
+                    aria-label="Allocation notes"
+                    rows="5"
+                    maxLength="500"
+                    value={notes}
+                    placeholder="Add a note for this booth allocation..."
+                    onChange={event => setNotes(event.target.value)}
+                  />
+                </label>
+                <div className="allocated-booth-note-meta">
+                  <span>Maximum 500 characters</span>
+                  <span aria-live="polite">{notes.length}/500</span>
+                </div>
+              </div>
             ) : (
               <div className="allocated-booth-details">
                 <p><span>Expo</span><strong>{selectedAllocation.expoTitle || '—'}</strong></p>
