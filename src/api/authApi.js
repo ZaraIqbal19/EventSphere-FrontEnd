@@ -60,9 +60,15 @@ const requestEmailChange = async ({ newEmail }) => {
 };
 
 const applyExhibitor = async ({ company, companyName }) => {
-  await authPost('/auth/apply-exhibitor', { companyName: companyName || company });
-  const { data: user } = await getProfile();
-  return { data: { user } };
+  const { data: application } = await authPost('/auth/apply-exhibitor', {
+    companyName: companyName || company
+  });
+  return {
+    data: {
+      applicationStatus: application.Status?.toLowerCase(),
+      message: application.Message
+    }
+  };
 };
 
 export const authApi = {

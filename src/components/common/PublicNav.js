@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FiChevronDown, FiGrid, FiLogOut, FiMenu, FiUser } from 'react-icons/fi';
 import { useAuth } from '../../context/AuthContext';
+import BecomeExhibitorDialog from '../account/BecomeExhibitorDialog';
 import ThemeToggle from './ThemeToggle';
 
 export default function PublicNav() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [applicationOpen, setApplicationOpen] = useState(false);
   const { user, logout, logoutAll } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -26,6 +28,15 @@ export default function PublicNav() {
     closeProfile();
     navigate('/', { replace: true });
   };
+  const handleBecomeExhibitor = () => {
+    closeMenu();
+    closeProfile();
+    if (!user) {
+      navigate('/login', { state: { from }, replace: true });
+      return;
+    }
+    if (user.role === 'attendee') setApplicationOpen(true);
+  };
   const initials = user?.name
     ?.split(/\s+/)
     .filter(Boolean)
@@ -36,6 +47,7 @@ export default function PublicNav() {
   const rolePath = { attendee: '/attendee', organizer: '/organizer', exhibitor: '/exhibitor' }[user?.role];
 
   return (
+    <>
     <nav className="public-nav" aria-label="Main navigation">
       <Link className="brand" to="/" aria-label="EventSphere home" onClick={closeMenu}>
         <span className="brand-mark"><FiGrid /></span><span>EventSphere</span>
@@ -54,6 +66,11 @@ export default function PublicNav() {
         <Link to="/events" onClick={closeMenu}>Explore Events</Link>
         <Link to="/about" onClick={closeMenu}>About Us</Link>
         <Link to="/help-support" onClick={closeMenu}>Contact</Link>
+        {(!user || user.role === 'attendee') && (
+          <button className="btn btn-outline-dark btn-sm" type="button" onClick={handleBecomeExhibitor}>
+            Become an exhibitor
+          </button>
+        )}
         <ThemeToggle />
         {user?.role === 'attendee' && (
           <div className="nav-profile">
@@ -99,5 +116,7 @@ export default function PublicNav() {
         )}
       </div>
     </nav>
+      {applicationOpen && <BecomeExhibitorDialog onClose={() => setApplicationOpen(false)} />}
+    </>
   );
 }

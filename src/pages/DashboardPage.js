@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   FiActivity, FiBell, FiCalendar, FiChevronDown, FiGrid, FiHelpCircle, FiHome, FiInbox,
   FiLogOut, FiMap, FiMapPin, FiMenu, FiMessageCircle, FiSearch, FiUsers, FiBarChart2,
-  FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiBookmark, FiBriefcase, FiSend, FiShield, FiUpload
+  FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiBookmark, FiBriefcase, FiSend, FiUpload
 } from 'react-icons/fi';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useAuth } from '../context/AuthContext';
@@ -20,6 +20,7 @@ import { bookingApi } from '../api/bookingApi';
 import Toast from '../components/common/Toast';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import ThemeToggle from '../components/common/ThemeToggle';
+import BecomeExhibitorDialog from '../components/account/BecomeExhibitorDialog';
 import ChangeEmailDialog from '../components/account/ChangeEmailDialog';
 import { getTicketTypes } from '../utils/eventTickets';
 import BoothManagement from '../components/booths/BoothManagement';
@@ -41,7 +42,7 @@ const roleConfig = {
 const isOrganizer = role => role === 'organizer';
 
 export default function DashboardPage() {
-  const { user, logout, updateUser, applyExhibitor, isAuthenticated } = useAuth();
+  const { user, logout, updateUser } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -50,9 +51,6 @@ export default function DashboardPage() {
   const [toast, setToast] = useState('');
   const [notifications, setNotifications] = useState([]);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const [company, setCompany] = useState('');
-  const [upgradeLoading, setUpgradeLoading] = useState(false);
-  const upgradeInFlight = useRef(false);
 
   useEffect(() => {
     notificationApi.list().then(response => setNotifications(current => {
@@ -79,51 +77,6 @@ export default function DashboardPage() {
     setTimeout(() => setToast(''), 3000);
   };
 
-  const openUpgradeForm = () => {
-    if (!isAuthenticated || !user) {
-      navigate('/login', { state: { from: location }, replace: true });
-      return;
-    }
-    if (user.role !== 'attendee') {
-      notify('Only signed-in attendee accounts can become exhibitors.');
-      return;
-    }
-    setUpgradeOpen(true);
-  };
-
-  const becomeExhibitor = async event => {
-    event.preventDefault();
-    if (upgradeInFlight.current) return;
-    if (!isAuthenticated || !user) {
-      setUpgradeOpen(false);
-      navigate('/login', { state: { from: location }, replace: true });
-      return;
-    }
-    if (user.role !== 'attendee') {
-      setUpgradeOpen(false);
-      notify('Only signed-in attendee accounts can become exhibitors.');
-      return;
-    }
-
-    const companyName = company.trim();
-    if (!companyName) return;
-
-    upgradeInFlight.current = true;
-    setUpgradeLoading(true);
-    try {
-      await applyExhibitor({ company: companyName });
-      setUpgradeOpen(false);
-      setCompany('');
-      notify('Your exhibitor profile is ready');
-      navigate('/exhibitor', { replace: true });
-    } catch (error) {
-      notify(error.message || 'We could not create your exhibitor profile. Please try again.');
-    } finally {
-      upgradeInFlight.current = false;
-      setUpgradeLoading(false);
-    }
-  };
-
   return (
     <div className={`dashboard-shell role-${user.role}`}>
       {sidebarOpen && <button className="sidebar-backdrop" aria-label="Close menu" onClick={() => setSidebarOpen(false)} />}
@@ -141,7 +94,7 @@ export default function DashboardPage() {
           <button className="mobile-toggle" aria-label="Open menu" onClick={() => setSidebarOpen(true)}><FiMenu /></button>
           <div className="header-actions">
             <ThemeToggle />
-            {user.role === 'attendee' && <button className="header-exhibitor-cta" onClick={openUpgradeForm}><FiBriefcase /><span>Become an exhibitor</span></button>}
+            {user.role === 'attendee' && <button className="header-exhibitor-cta" onClick={() => setUpgradeOpen(true)}><FiBriefcase /><span>Become an exhibitor</span></button>}
             <button className="icon-button" aria-label="Notifications" onClick={() => setNotificationsOpen(!notificationsOpen)}><FiBell />{unread > 0 && <span />}</button>
             {notificationsOpen && <NotificationPopover notifications={notifications} close={() => setNotificationsOpen(false)} markRead={async id => { await notificationApi.patch(id, { unread: false }); setNotifications(items => items.map(item => item.id === id ? { ...item, unread: false } : item)); }} />}
             <button className="logout-button" onClick={() => { logout(); navigate('/', { replace: true }); }}><FiLogOut /><span>Log out</span></button>
@@ -165,16 +118,7 @@ export default function DashboardPage() {
           {module === 'bookmarks' && <Bookmarks notify={notify} />}
         </main>
       </div>
-      {upgradeOpen && <div className="dialog-backdrop" onMouseDown={() => !upgradeLoading && setUpgradeOpen(false)}>
-        <form className="form-dialog compact become-exhibitor-form" role="dialog" aria-modal="true" aria-labelledby="upgrade-title" onMouseDown={event => event.stopPropagation()} onSubmit={becomeExhibitor}>
-          <div className="dialog-title"><div><span className="upgrade-eyebrow">ATTENDEE ACCOUNT</span><h3 id="upgrade-title">Become an exhibitor</h3></div><button type="button" aria-label="Close dialog" disabled={upgradeLoading} onClick={() => setUpgradeOpen(false)}>×</button></div>
-          <p className="upgrade-copy">Set up your company profile to apply for booth space and present your products at upcoming events.</p>
-          <div className="upgrade-account-card"><span className="upgrade-account-icon"><FiShield /></span><div><small>Signed in as</small><b>{user.name}</b><span>{user.email}</span></div></div>
-          <label className="upgrade-company-label" htmlFor="exhibitor-company">Company name<input id="exhibitor-company" autoFocus required value={company} onChange={event => setCompany(event.target.value)} placeholder="Enter your company name" /></label>
-          <label className="upgrade-consent"><input type="checkbox" required /> <span>I confirm that I’m authorized to represent this company.</span></label>
-          <div className="dialog-actions"><button type="button" className="btn btn-light" disabled={upgradeLoading} onClick={() => setUpgradeOpen(false)}>Cancel</button><button className="btn sign-in-button" disabled={upgradeLoading || !company.trim()}>{upgradeLoading ? 'Creating profile…' : 'Continue as exhibitor'}</button></div>
-        </form>
-      </div>}
+      {upgradeOpen && <BecomeExhibitorDialog onClose={() => setUpgradeOpen(false)} />}
       <Toast message={toast} onClose={() => setToast('')} />
     </div>
   );

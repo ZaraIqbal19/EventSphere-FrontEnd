@@ -36,7 +36,7 @@ The public Explore Events page includes 20 additional published 2027 demo events
 
 The floating EventSphere AI assistant uses a local demo knowledge adapter (`src/api/chatbotApi.js`) to answer common event, schedule, booth and exhibitor questions. It is clearly identified as AI and does not impersonate a person. The light/dark theme toggle is available throughout the site and remembers the selected theme.
 
-Exhibitor conversion is available only to an authenticated attendee in the frontend and mock API adapter. The mock adapter checks the session token, attendee role, account ID, and email. Attendee booking reads and writes are scoped to the signed-in attendee; the demo organizer endpoint exposes demo bookings to the organizer role across the mock event catalog. Legacy Admin sessions are migrated to Organizer. This is demo authorization only and must not be used for real customer accounts.
+Attendee exhibitor applications are available from the public navigation and attendee dashboard and are submitted through the authenticated `/auth/apply-exhibitor` endpoint; the attendee remains an attendee until an organizer approves the request. In local mock mode, the mock adapter checks the session token, attendee role, account ID, and email. Attendee booking reads and writes are scoped to the signed-in attendee; the demo organizer endpoint exposes demo bookings to the organizer role across the mock event catalog. Legacy Admin sessions are migrated to Organizer. The mock authorization is for demo use only and must not be used for real customer accounts.
 
 Public registration offers attendee accounts by default and an optional exhibitor account; organizer accounts cannot be self-registered.
 
