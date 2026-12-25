@@ -230,6 +230,33 @@ test('uses the deployed profile email flow when the new email route is not deplo
   });
 });
 
+test('submits exhibitor applications to the authenticated live API and refreshes the profile', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    status: 201,
+    json: async () => ({ Message: 'Request submitted', Status: 'pending' })
+  });
+
+  const response = await authApi.applyExhibitor({ company: 'Northstar Events' });
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/apply-exhibitor',
+    expect.objectContaining({
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer live-token'
+      },
+      body: JSON.stringify({ companyName: 'Northstar Events' })
+    })
+  );
+  expect(response.data).toEqual({
+    applicationStatus: 'pending',
+    message: 'Request submitted'
+  });
+});
+
 test('updates a profile through the live auth API with the session token', async () => {
   localStorage.setItem('eventsphere_token', 'live-token');
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
