@@ -157,12 +157,15 @@ test('validates event dates, status, PKR prices and ticket capacity before savin
 
   expect(validateExpoForm({ ...validForm, date: '2026-12-24' }, '2026-12-25'))
     .toBe('Start date cannot be in the past.');
+  expect(validateExpoForm({ ...validForm, date: '2026-12-24' }, '2026-12-25', true))
+    .toBe('Start date cannot be in the past.');
   expect(validateExpoForm({ ...validForm, date: '2026-12-25', endDate: '2026-12-24' }, '2026-12-25'))
     .toBe('End date cannot be in the past.');
   expect(validateExpoForm({ ...validForm, endDate: '2027-01-09' }, '2026-12-25'))
     .toBe('End date cannot be before the start date.');
   expect(validateExpoForm({ ...validForm, status: 'Completed' }, '2026-12-25'))
     .toBe('Choose Planning or Published status.');
+  expect(validateExpoForm({ ...validForm, status: 'Completed' }, '2026-12-25', true)).toBe('');
   expect(validateExpoForm({ ...validForm, ticketPrice: '-1' }, '2026-12-25'))
     .toBe('Enter valid ticket prices in PKR.');
   expect(validateExpoForm(validForm, '2026-12-25')).toBe('');
@@ -236,6 +239,87 @@ test('opens edit form from the expo list when the backend detail route is missin
   expect(await screen.findByRole('heading', { name: 'Edit expo' })).toBeInTheDocument();
   expect(screen.getByLabelText('Event title')).toHaveValue('Existing Expo');
   expect(expoApi.getManaged).toHaveBeenCalledWith('expo-1');
+});
+
+test('edit form disables past dates and preserves the Completed status option', async () => {
+  const today = new Date();
+  const todayValue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayValue = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+  const item = {
+    id: 'completed-expo',
+    title: 'Completed Expo',
+    theme: 'Technology',
+    location: 'Karachi',
+    description: 'A past event',
+    date: yesterdayValue,
+    endDate: yesterdayValue,
+    status: 'completed'
+  };
+  expoApi.listManaged.mockResolvedValue({ data: [item] });
+  expoApi.getManaged.mockRejectedValue(Object.assign(new Error('Route not found'), { status: 404 }));
+
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer/expos']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Completed Expo' }));
+
+  expect(await screen.findByLabelText('Start date')).toHaveAttribute('min', todayValue);
+  expect(await screen.findByLabelText('End date')).toHaveAttribute('min', todayValue);
+  expect(await screen.findByLabelText('Status')).toHaveValue('Completed');
+  expect(within(await screen.findByLabelText('Status')).getAllByRole('option').map(option => option.textContent))
+    .toEqual(['Planning', 'Published', 'Completed']);
+});
+
+test('Save expo sends Completed status through the organizer update API', async () => {
+  const start = new Date();
+  start.setDate(start.getDate() + 1);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  const dateValue = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const item = {
+    id: 'completed-expo',
+    title: 'Completed Expo',
+    theme: 'Technology',
+    location: 'Karachi',
+    description: 'A completed event',
+    date: dateValue(start),
+    endDate: dateValue(end),
+    startTime: '09:00',
+    status: 'completed',
+    ticketPrice: 2500,
+    ticketCapacity: 100,
+    vipTicketPrice: 5000,
+    vipTicketCapacity: 20
+  };
+  expoApi.listManaged.mockResolvedValue({ data: [item] });
+  expoApi.getManaged.mockRejectedValue(Object.assign(new Error('Route not found'), { status: 404 }));
+  expoApi.updateManaged.mockResolvedValue({ data: { Message: 'Expo updated' } });
+
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer/expos']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Completed Expo' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Save expo' }));
+
+  await waitFor(() => expect(expoApi.updateManaged).toHaveBeenCalledWith(
+    'completed-expo',
+    expect.objectContaining({ status: 'Completed' })
+  ));
+  expect(await screen.findByText('Expo updated successfully')).toBeInTheDocument();
 });
 
 test('Save expo sends edited details through the organizer update API', async () => {

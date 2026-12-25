@@ -79,18 +79,25 @@ test('uses organizer detail, create, publish, update, and delete endpoints', asy
   await expoApi.publishManaged('expo-1');
   const update = await expoApi.updateManaged('expo-1', { title: 'Updated Expo', status: 'Planning' });
   const deletion = await expoApi.archiveManaged('expo-1');
+  await expoApi.updateManaged('expo-1', { title: 'Completed Expo', status: 'Completed' });
 
   expect(fetchMock.mock.calls.map(([url, options]) => [url, options.method])).toEqual([
     ['https://event-sphere-backend-mauve.vercel.app/organizer/expos/expo-1', 'GET'],
     ['https://event-sphere-backend-mauve.vercel.app/organizer/create-expos', 'POST'],
     ['https://event-sphere-backend-mauve.vercel.app/organizer/publish-expo/expo-1/', 'PUT'],
     ['https://event-sphere-backend-mauve.vercel.app/organizer/update-expos/expo-1', 'PUT'],
-    ['https://event-sphere-backend-mauve.vercel.app/organizer/delete-expo/expo-1', 'DELETE']
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/delete-expo/expo-1', 'DELETE'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/update-expos/expo-1', 'PUT']
   ]);
   expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toMatchObject({
     title: 'Updated Expo',
     status: 'draft'
   });
   expect(update.data).toEqual({ Message: 'Expo updated' });
+  expect(fetchMock.mock.calls[5][0]).toBe('https://event-sphere-backend-mauve.vercel.app/organizer/update-expos/expo-1');
+  expect(JSON.parse(fetchMock.mock.calls[5][1].body)).toMatchObject({
+    title: 'Completed Expo',
+    status: 'completed'
+  });
   expect(deletion.data.archived).toBe(false);
 });

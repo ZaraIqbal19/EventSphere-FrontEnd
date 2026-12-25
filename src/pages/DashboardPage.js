@@ -67,15 +67,20 @@ export const getOrganizerSummaryMetrics = summary => {
 const formatCount = value => value == null ? '—' : Number(value).toLocaleString();
 const toDateInputValue = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-export const validateExpoForm = (form, today, allowPastDates = false) => {
+export const validateExpoForm = (form, today, isEditing = false) => {
   if (![form.title, form.theme, form.location, form.description].every(value => value?.trim())) {
     return 'Complete all required event details.';
   }
   if (!form.date || !form.endDate) return 'Select both event dates.';
-  if (!allowPastDates && form.date < today) return 'Start date cannot be in the past.';
-  if (!allowPastDates && form.endDate < today) return 'End date cannot be in the past.';
+  if (form.date < today) return 'Start date cannot be in the past.';
+  if (form.endDate < today) return 'End date cannot be in the past.';
   if (form.endDate < form.date) return 'End date cannot be before the start date.';
-  if (!['Planning', 'Published'].includes(form.status)) return 'Choose Planning or Published status.';
+  const allowedStatuses = isEditing ? ['Planning', 'Published', 'Completed'] : ['Planning', 'Published'];
+  if (!allowedStatuses.includes(form.status)) {
+    return isEditing
+      ? 'Choose Planning, Published, or Completed status.'
+      : 'Choose Planning or Published status.';
+  }
 
   const prices = [form.ticketPrice, form.vipTicketPrice];
   if (prices.some(price => price === '' || !Number.isFinite(Number(price)) || Number(price) < 0)) {
@@ -358,9 +363,7 @@ function Expos({ role, notify }) {
   const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',ticketPrice:'',ticketCapacity:5000,vipTicketPrice:'',vipTicketCapacity:500};
   const [form,setForm]=useState(empty);
   const today = toDateInputValue(new Date());
-  const endDateMin = editing
-    ? form.date
-    : form.date && form.date > today ? form.date : today;
+  const endDateMin = form.date && form.date > today ? form.date : today;
   const load=useCallback(()=>{
     setLoading(true);
     const request = isOrganizer(role)
@@ -415,10 +418,13 @@ function Expos({ role, notify }) {
     }
     setEditing(selected);
     const tickets=Array.isArray(selected.ticketTypes) ? getTicketTypes(selected) : [];
+    const selectedStatus = String(selected.status || '').toLowerCase();
     setForm({
       ...empty,
       ...selected,
-      status: isPublishedStatus(selected.status) ? 'Published' : 'Planning',
+      status: isPublishedStatus(selected.status)
+        ? 'Published'
+        : selectedStatus === 'completed' ? 'Completed' : 'Planning',
       ticketPrice:selected.ticketPrice ?? tickets.find(ticket=>ticket.id==='general-admission')?.price ?? empty.ticketPrice,
       ticketCapacity:selected.ticketCapacity ?? tickets.find(ticket=>ticket.id==='general-admission')?.capacity ?? empty.ticketCapacity,
       vipTicketPrice:selected.vipTicketPrice ?? tickets.find(ticket=>ticket.id==='vip')?.price ?? empty.vipTicketPrice,
@@ -493,11 +499,11 @@ function Expos({ role, notify }) {
         <div className="form-grid">
           <label>Event title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
           <label>Theme<input required value={form.theme} onChange={e=>setForm({...form,theme:e.target.value})}/></label>
-          <label>Start date<input type="date" required min={editing?undefined:today} value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label>
+          <label>Start date<input type="date" required min={today} value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label>
           <label>End date<input type="date" required min={endDateMin||undefined} value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})}/></label>
           <label>Start time<input type="time" value={form.startTime||''} onChange={e=>setForm({...form,startTime:e.target.value})}/></label>
           <label>Location<input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></label>
-          <label>Status<select required value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="Planning">Planning</option><option value="Published">Published</option></select></label>
+          <label>Status<select required value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="Planning">Planning</option><option value="Published">Published</option>{editing&&<option value="Completed">Completed</option>}</select></label>
           <label>General admission price (PKR)<input type="number" min="0" step="0.01" required value={form.ticketPrice} onChange={e=>setForm({...form,ticketPrice:e.target.value})}/></label>
           <label>General admission capacity<input type="number" min="1" step="1" required value={form.ticketCapacity} onChange={e=>setForm({...form,ticketCapacity:e.target.value})}/></label>
           <label>VIP price (PKR)<input type="number" min="0" step="0.01" required value={form.vipTicketPrice} onChange={e=>setForm({...form,vipTicketPrice:e.target.value})}/></label>
