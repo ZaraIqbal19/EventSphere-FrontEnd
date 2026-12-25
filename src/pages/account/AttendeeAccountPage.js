@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { FiArrowRight, FiCalendar, FiMapPin, FiUser } from 'react-icons/fi';
 import { bookingApi } from '../../api/bookingApi';
 import ChangeEmailDialog from '../../components/account/ChangeEmailDialog';
+import AccountActions from '../../components/account/AccountActions';
 import AccountNavigation from '../../components/account/AccountNavigation';
 import TicketPassTools from '../../components/tickets/TicketPassTools';
 import PublicFooter from '../../components/common/PublicFooter';
@@ -181,6 +182,8 @@ export default function AttendeeAccountPage() {
         <AccountNavigation active={activeSection} />
 
         {activeSection === 'profile' && (
+          <>
+          <AccountActions />
           <section className="account-profile-card" aria-labelledby="account-profile-title">
             <div className="account-profile-avatar" aria-hidden="true">
               {user?.profilePicture ? <img src={user.profilePicture} alt="" /> : <FiUser />}
@@ -244,6 +247,7 @@ export default function AttendeeAccountPage() {
               </div>
             </div>
           </section>
+          </>
         )}
 
         {(activeSection === 'bookings' || activeSection === 'tickets') && (
