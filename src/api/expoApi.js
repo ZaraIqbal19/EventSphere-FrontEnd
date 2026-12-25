@@ -22,7 +22,7 @@ const toExpo = (expo, extra = {}) => {
   return {
     ...expo,
     id: expo._id || expo.id,
-    status: toUiStatus[expo.status] || expo.status,
+    status: toUiStatus[String(expo.status).toLowerCase()] || expo.status,
     date: start.date,
     startTime: start.time,
     endDate: end.date,
@@ -83,7 +83,8 @@ const createManaged = async form => {
 
 const putExpo = async (id, body) => {
   const { data } = await authRequest('PUT', `${BASE}/update-expos/${id}`, body);
-  return { data: toExpo(getExpoFromResponse(data)) };
+  const expo = getExpoFromResponse(data);
+  return { data: expo?.startDate || expo?.endDate ? toExpo(expo) : expo };
 };
 
 const updateManaged = (id, form) => putExpo(id, {
