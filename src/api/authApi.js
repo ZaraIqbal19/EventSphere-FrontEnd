@@ -80,17 +80,40 @@ const getExhibitorStatus = async () => {
   return { data: { applicationStatus } };
 };
 
-const reactivateAccount = async ({ email }) => {
+const normalizeReactivationMessage = (data, errorMessage) => {
+  const message = data?.Message || data?.message;
+  if (typeof message !== 'string' || !message.trim()) {
+    throw new Error(errorMessage);
+  }
+  return { data: { message: message.trim() } };
+};
+
+const normalizeReactivationEmail = email => {
   if (typeof email !== 'string' || !email.trim()) {
     throw new Error('Enter the email address for the account you want to reactivate.');
   }
+  return email.trim();
+};
 
-  const { data } = await post('/auth/reactivate-account', { email: email.trim() });
-  const message = data?.Message || data?.message;
-  if (typeof message !== 'string' || !message.trim()) {
-    throw new Error('The account reactivation response was invalid.');
+const reactivateAccount = async ({ email }) => {
+  const { data } = await post('/auth/reactivate-account', { email: normalizeReactivationEmail(email) });
+  return normalizeReactivationMessage(data, 'The account reactivation response was invalid.');
+};
+
+const resendReactivationOtp = async ({ email }) => {
+  const { data } = await post('/auth/resend-reactivation-otp', { email: normalizeReactivationEmail(email) });
+  return normalizeReactivationMessage(data, 'The reactivation code response was invalid.');
+};
+
+const verifyReactivationOtp = async ({ email, otp }) => {
+  if (typeof otp !== 'string' || !otp.trim()) {
+    throw new Error('Enter the reactivation code sent to your email.');
   }
-  return { data: { message: message.trim() } };
+  const { data } = await post('/auth/verify-reactivation-otp', {
+    email: normalizeReactivationEmail(email),
+    otp: otp.trim()
+  });
+  return normalizeReactivationMessage(data, 'The reactivation verification response was invalid.');
 };
 
 const deactivateAccount = async () => {
@@ -118,5 +141,7 @@ export const authApi = {
   applyExhibitor,
   getExhibitorStatus,
   reactivateAccount,
+  resendReactivationOtp,
+  verifyReactivationOtp,
   deactivateAccount
 };

@@ -1747,6 +1747,23 @@ body {
   margin-top: 14px;
 }
 
+.account-reactivation-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.account-reactivation-change-email {
+  justify-self: start;
+  padding: 0;
+  color: #51436d;
+  border: 0;
+  background: transparent;
+  font-size: .82rem;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+}
+
 .account-reactivation-copy,
 .account-reactivation-success {
   margin: 0;
