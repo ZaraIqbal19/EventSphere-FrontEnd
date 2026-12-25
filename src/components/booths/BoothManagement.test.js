@@ -89,18 +89,19 @@ test('organizer can add a floor and add a booth to it', async () => {
   const boothDialog = screen.getByRole('dialog', { name: 'Add a booth' });
   fireEvent.change(within(boothDialog).getByLabelText('Booth number'), { target: { value: 'T01' } });
   fireEvent.change(within(boothDialog).getByLabelText('Booth size'), { target: { value: '3m × 3m' } });
-  fireEvent.change(within(boothDialog).getByLabelText('Booth price (USD)'), { target: { value: '1500' } });
+  expect(within(boothDialog).queryByLabelText(/price/i)).not.toBeInTheDocument();
   fireEvent.change(within(boothDialog).getByLabelText(/Notes/), { target: { value: '  near entrance  ' } });
   fireEvent.click(within(boothDialog).getByRole('button', { name: 'Add Booth' }));
 
   await waitFor(() => expect(screen.getByText('T01')).toBeInTheDocument());
-  expect(screen.getByText('$1,500')).toBeInTheDocument();
+  expect(screen.queryByText('$1,500')).not.toBeInTheDocument();
   expect(boothApi.createInFloor).toHaveBeenCalledWith('floor-created', expect.objectContaining({
     number: 'T01',
     status: 'Available',
     exhibitor: '',
     notes: 'near entrance'
   }));
+  expect(boothApi.createInFloor.mock.calls[0][1]).not.toHaveProperty('price');
   expect(notify).toHaveBeenCalledWith('Booth T01 added to Third Floor.');
 });
 
@@ -135,17 +136,27 @@ test('organizer edits booth details through the selected-floor API', async () =>
   fireEvent.click(within(details).getByRole('button', { name: 'Edit booth' }));
 
   const editDialog = screen.getByRole('dialog', { name: 'Edit booth' });
-  fireEvent.change(within(editDialog).getByLabelText('Booth price (USD)'), { target: { value: '1500' } });
+  expect(within(editDialog).queryByLabelText(/price/i)).not.toBeInTheDocument();
   fireEvent.change(within(editDialog).getByLabelText(/Notes/), { target: { value: ' Updated note ' } });
   fireEvent.click(within(editDialog).getByRole('button', { name: 'Save changes' }));
 
   await waitFor(() => expect(boothApi.updateBooth).toHaveBeenCalledWith('floor-ground', 'booth-a01', {
     number: 'A01',
     size: '3m × 3m',
-    price: 1500,
     notes: 'Updated note'
   }));
   expect(notify).toHaveBeenCalledWith('Booth A01 updated successfully.');
+});
+
+test('opens booth details from the card even if the detail request fails', async () => {
+  const notify = renderBoothManagement('organizer');
+  boothApi.getBoothFromFloor.mockRejectedValue(new Error('Details could not be loaded.'));
+
+  fireEvent.click(screen.getByRole('button', { name: 'View booth A01' }));
+
+  const details = await screen.findByRole('dialog', { name: 'Booth A01' });
+  expect(within(details).getByDisplayValue('Available')).toBeInTheDocument();
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('Details could not be loaded.'));
 });
 
 test('organizer can add multiple sequential booths and duplicate numbers are blocked', async () => {
@@ -157,6 +168,7 @@ test('organizer can add multiple sequential booths and duplicate numbers are blo
 
   fireEvent.click(screen.getByRole('button', { name: 'Add Multiple Booths' }));
   const dialog = screen.getByRole('dialog', { name: 'Add multiple booths' });
+  expect(within(dialog).queryByLabelText(/price/i)).not.toBeInTheDocument();
   fireEvent.change(within(dialog).getByLabelText('Number of booths'), { target: { value: '2' } });
   fireEvent.change(within(dialog).getByLabelText('Booth prefix'), { target: { value: 'A' } });
   fireEvent.change(within(dialog).getByLabelText('Starting number'), { target: { value: '5' } });
@@ -175,6 +187,9 @@ test('organizer can add multiple sequential booths and duplicate numbers are blo
     expect.objectContaining({ number: 'Z07', status: 'Available' }),
     expect.objectContaining({ number: 'Z08', status: 'Available' })
   ]));
+  boothApi.createMultipleInFloor.mock.calls[0][1].forEach(booth => {
+    expect(booth).not.toHaveProperty('price');
+  });
   expect(notify).toHaveBeenCalledWith('2 booths added to Ground Floor.');
 });
 

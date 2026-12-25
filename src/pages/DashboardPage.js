@@ -20,6 +20,7 @@ import { bookingApi } from '../api/bookingApi';
 import Toast from '../components/common/Toast';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import ThemeToggle from '../components/common/ThemeToggle';
+import AccountActions from '../components/account/AccountActions';
 import BecomeExhibitorDialog from '../components/account/BecomeExhibitorDialog';
 import ChangeEmailDialog from '../components/account/ChangeEmailDialog';
 import { getTicketTypes } from '../utils/eventTickets';
@@ -1097,7 +1098,7 @@ function ExhibitorProfile({user,updateUser,notify}) {
       </section>
     </form>
     {changeEmailOpen&&<ChangeEmailDialog currentEmail={user.email||''} onClose={()=>setChangeEmailOpen(false)}/>}
-    <SessionActions />
+    <AccountActions />
   </>;
 }
 
@@ -1163,30 +1164,8 @@ function AccountProfile({user,notify}) {
       </form>
     </div>
     {changeEmailOpen&&<ChangeEmailDialog currentEmail={user.email||''} onClose={()=>setChangeEmailOpen(false)}/>}
-    <SessionActions />
+    <AccountActions />
   </>;
-}
-
-function SessionActions() {
-  const { logoutAll } = useAuth();
-  const navigate = useNavigate();
-
-  return (
-    <section className="panel">
-      <h3>Sessions</h3>
-      <p>Sign out this account on every device, including this one.</p>
-      <button
-        className="btn btn-outline-dark"
-        type="button"
-        onClick={() => {
-          logoutAll();
-          navigate('/', { replace: true });
-        }}
-      >
-        Log out all devices
-      </button>
-    </section>
-  );
 }
 
 function Feedback({notify}) {

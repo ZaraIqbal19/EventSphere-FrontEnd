@@ -36,24 +36,26 @@ test('uses organizer booth routes, owner-checks floors, and normalizes booth dat
     if (path === '/organizer/get-floor/floor-1') return jsonResponse({ Floor: savedFloor });
     if (path === '/organizer/get-all-booths') return jsonResponse({ Booths: [savedBooth] });
     if (path === '/organizer/get-booths/floor-1') return jsonResponse({ Booths: [savedBooth] });
-    if (path === '/organizer/get-booths/floor-1/booth-1') return jsonResponse({ Booth: savedBooth });
+    if (path === '/organizer/get-booth/floor-1/booth-1') return jsonResponse({ Booth: savedBooth });
     if (path === '/organizer/create-booth/floor-1') {
       return jsonResponse({ Booth: { ...savedBooth, _id: 'booth-2', boothNumber: 'A02' } });
     }
     if (path === '/organizer/update-booth/floor-1/booth-1') {
       return jsonResponse({ Booth: { ...savedBooth, notes: 'Updated' } });
     }
-    if (path === '/organizer/delete-booths/floor-1/booth-1') return jsonResponse({ Message: 'Deleted' });
+    if (path === '/organizer/delete-booth/floor-1/booth-1') return jsonResponse({ Message: 'Deleted' });
     throw new Error(`Unexpected request: ${path} (${options.method})`);
   });
 
-  expect((await boothApi.getAll()).data[0]).toMatchObject({
+  const listedBooth = (await boothApi.getAll()).data[0];
+  expect(listedBooth).toMatchObject({
     id: 'booth-1',
     floorId: 'floor-1',
     number: 'A01',
     status: 'Available',
     notes: 'Corner booth'
   });
+  expect(listedBooth).not.toHaveProperty('price');
   await boothApi.getForFloor('floor-1');
   await boothApi.getBoothFromFloor('floor-1', 'booth-1');
   await boothApi.createInFloor('floor-1', {
@@ -81,24 +83,22 @@ test('uses organizer booth routes, owner-checks floors, and normalizes booth dat
     ['GET', '/organizer/get-floor/floor-1'],
     ['GET', '/organizer/get-booths/floor-1'],
     ['GET', '/organizer/get-floor/floor-1'],
-    ['GET', '/organizer/get-booths/floor-1/booth-1'],
+    ['GET', '/organizer/get-booth/floor-1/booth-1'],
     ['GET', '/organizer/get-floor/floor-1'],
     ['POST', '/organizer/create-booth/floor-1'],
     ['GET', '/organizer/get-floor/floor-1'],
     ['PUT', '/organizer/update-booth/floor-1/booth-1'],
     ['GET', '/organizer/get-floor/floor-1'],
-    ['DELETE', '/organizer/delete-booths/floor-1/booth-1']
+    ['DELETE', '/organizer/delete-booth/floor-1/booth-1']
   ]);
   expect(calls[6].body).toEqual({
     boothNumber: 'A02',
     size: '3m x 3m',
-    price: 1400,
     notes: 'near entrance'
   });
   expect(calls[8].body).toEqual({
     boothNumber: 'A01',
     size: '3m x 3m',
-    price: 1200,
     notes: 'Updated'
   });
 });

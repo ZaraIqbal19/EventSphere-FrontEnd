@@ -27,13 +27,14 @@ const toId = value => {
 const toBooth = booth => {
   const status = String(booth.status || '').toLowerCase();
   const assigned = status === 'assigned' || Boolean(booth.exhibitorId || booth.companyName);
+  const boothFields = { ...booth };
+  delete boothFields.price;
   return {
-    ...booth,
+    ...boothFields,
     id: toId(booth._id || booth.id),
     floorId: toId(booth.floorId),
     number: booth.boothNumber || booth.number || '',
     size: booth.size || '',
-    price: Number(booth.price) || 0,
     notes: typeof booth.notes === 'string' ? booth.notes : '',
     exhibitor: booth.companyName || booth.exhibitor || '',
     status: assigned ? 'Booked' : 'Available'
@@ -59,12 +60,10 @@ const assertOwnedFloor = async floorId => {
 const toApiBooth = booth => {
   const boothNumber = String(booth.number ?? booth.boothNumber ?? '').trim().toUpperCase();
   const size = String(booth.size ?? '').trim();
-  const price = Number(booth.price);
   const notes = String(booth.notes ?? '').trim();
   if (!boothNumber) throw new Error('Booth number is required.');
   if (!size) throw new Error('Booth size is required.');
-  if (!Number.isFinite(price) || price < 0) throw new Error('Booth price must be a valid non-negative number.');
-  return { boothNumber, size, price, notes };
+  return { boothNumber, size, notes };
 };
 
 const createOnServer = async (floorId, booth) => {
@@ -81,7 +80,7 @@ const createOnServer = async (floorId, booth) => {
 const getBoothOnServer = async (floorId, boothId) => {
   const { data: response } = await authRequest(
     'GET',
-    `${BASE}/get-booths/${encodeURIComponent(floorId)}/${encodeURIComponent(boothId)}`
+    `${BASE}/get-booth/${encodeURIComponent(floorId)}/${encodeURIComponent(boothId)}`
   );
   const booth = response?.Booth || response?.booth;
   if (!booth) throw new Error('The booth details response did not contain a booth.');
@@ -164,7 +163,7 @@ export const boothApi = {
     await assertOwnedFloor(floorId);
     return authRequest(
       'DELETE',
-      `${BASE}/delete-booths/${encodeURIComponent(floorId)}/${encodeURIComponent(boothId)}`
+      `${BASE}/delete-booth/${encodeURIComponent(floorId)}/${encodeURIComponent(boothId)}`
     );
   },
   getForExpo: async expoId => ({

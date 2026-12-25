@@ -80,6 +80,14 @@ const getExhibitorStatus = async () => {
   return { data: { applicationStatus } };
 };
 
+const deactivateAccount = async () => {
+  const { data } = await authRequest('PUT', '/auth/deactivate-account');
+  if (typeof data?.Message !== 'string' || !data.Message.trim()) {
+    throw new Error('The account deactivation response was invalid.');
+  }
+  return { data: { message: data.Message } };
+};
+
 export const authApi = {
   register: registerUser,
   verifyOtp: payload => post('/auth/verify-otp', payload),
@@ -95,5 +103,6 @@ export const authApi = {
   verifyEmailChange: payload => authPost('/auth/verify-email-change', payload),
   resendEmailChangeOtp: payload => authPost('/auth/resend-email-change-otp', payload),
   applyExhibitor,
-  getExhibitorStatus
+  getExhibitorStatus,
+  deactivateAccount
 };

@@ -279,6 +279,33 @@ test('updates the signed-in attendee profile through the profile API', async () 
   expect(JSON.parse(localStorage.getItem('eventsphere_user')).name).toBe('Alex Updated');
 });
 
+test('deactivates an account from profile settings after confirmation', async () => {
+  const user = {
+    id: 'attendee-test',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  };
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify(user));
+  jest.spyOn(authApi, 'myProfile').mockResolvedValue({ data: { user } });
+  jest.spyOn(attendeeApi, 'getActivitySummary').mockResolvedValue({ data: {} });
+  const deactivateAccount = jest.spyOn(authApi, 'deactivateAccount').mockResolvedValue({
+    data: { message: 'Account deactivated successfully' }
+  });
+  window.history.replaceState({}, '', '/account/profile');
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Deactivate account' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Deactivate your account?' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Deactivate account' }));
+
+  await waitFor(() => expect(deactivateAccount).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(localStorage.getItem('eventsphere_token')).toBeNull());
+  expect(localStorage.getItem('eventsphere_refresh_token')).toBeNull();
+  expect(window.location.pathname).toBe('/');
+});
+
 test('submits exhibitor application without promoting the attendee before approval', async () => {
   const user = {
     id: 'attendee-test',
