@@ -47,13 +47,15 @@ test('uses organizer booth routes, owner-checks floors, and normalizes booth dat
     throw new Error(`Unexpected request: ${path} (${options.method})`);
   });
 
-  expect((await boothApi.getAll()).data[0]).toMatchObject({
+  const listedBooth = (await boothApi.getAll()).data[0];
+  expect(listedBooth).toMatchObject({
     id: 'booth-1',
     floorId: 'floor-1',
     number: 'A01',
     status: 'Available',
     notes: 'Corner booth'
   });
+  expect(listedBooth).not.toHaveProperty('price');
   await boothApi.getForFloor('floor-1');
   await boothApi.getBoothFromFloor('floor-1', 'booth-1');
   await boothApi.createInFloor('floor-1', {
@@ -92,13 +94,11 @@ test('uses organizer booth routes, owner-checks floors, and normalizes booth dat
   expect(calls[6].body).toEqual({
     boothNumber: 'A02',
     size: '3m x 3m',
-    price: 1400,
     notes: 'near entrance'
   });
   expect(calls[8].body).toEqual({
     boothNumber: 'A01',
     size: '3m x 3m',
-    price: 1200,
     notes: 'Updated'
   });
 });

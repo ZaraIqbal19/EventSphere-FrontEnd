@@ -44,8 +44,7 @@ function getBulkBoothDefaults(booths) {
   return {
     prefix,
     startNumber: matchingNumbers.length ? Math.max(...matchingNumbers) + 1 : 1,
-    size: booths[0]?.size || '3m × 3m',
-    price: booths[0]?.price ?? 1200
+    size: booths[0]?.size || '3m × 3m'
   };
 }
 
@@ -210,7 +209,6 @@ export default function BoothManagement({ role, notify }) {
       floorId: selectedFloor.id,
       number: String(formData.get('number')).trim().toUpperCase(),
       size: String(formData.get('size')).trim(),
-      price: Number(formData.get('price')),
       status: 'Available',
       exhibitor: '',
       notes: String(formData.get('notes') || '').trim()
@@ -238,12 +236,11 @@ export default function BoothManagement({ role, notify }) {
     const prefix = String(formData.get('prefix')).trim().toUpperCase();
     const startNumber = Number(formData.get('startNumber'));
     const size = String(formData.get('size')).trim();
-    const price = Number(formData.get('price'));
 
     if (!Number.isInteger(count) || count < 1 || count > 100
       || !Number.isInteger(startNumber) || startNumber < 0
-      || !prefix || !size || !Number.isFinite(price) || price < 0) {
-      notify('Enter a valid booth count, prefix, starting number, size, and price.');
+      || !prefix || !size) {
+      notify('Enter a valid booth count, prefix, starting number, and size.');
       return;
     }
     if (!canCreateBooths(count)) return;
@@ -253,7 +250,6 @@ export default function BoothManagement({ role, notify }) {
       floorId: selectedFloor.id,
       number: `${prefix}${String(startNumber + index).padStart(numberWidth, '0')}`,
       size,
-      price,
       status: 'Available',
       exhibitor: '',
       notes: ''
@@ -360,7 +356,6 @@ export default function BoothManagement({ role, notify }) {
     const updates = {
       number: String(formData.get('number')).trim().toUpperCase(),
       size: String(formData.get('size')).trim(),
-      price: Number(formData.get('price')),
       notes: String(formData.get('notes') || '').trim()
     };
     try {
@@ -616,6 +611,7 @@ export default function BoothManagement({ role, notify }) {
 
 function BoothCard({ booth, floorName, role, canBook, onSelect }) {
   const isExhibitor = role === 'exhibitor';
+  const showPrice = role !== 'organizer';
   const cardClass = `floor-booth-card ${getStatusClass(booth.status)}${isExhibitor ? ' selectable' : ''}`;
   const content = (
     <>
@@ -625,7 +621,7 @@ function BoothCard({ booth, floorName, role, canBook, onSelect }) {
       </div>
       <div className="booth-card-details">
         <span><small>Size</small><strong>{booth.size}</strong></span>
-        <span><small>Price</small><strong>{formatPrice(booth.price)}</strong></span>
+        {showPrice && <span><small>Price</small><strong>{formatPrice(booth.price)}</strong></span>}
       </div>
       <div className="booth-card-footer">
         <span>{floorName}</span>
@@ -642,7 +638,7 @@ function BoothCard({ booth, floorName, role, canBook, onSelect }) {
       type="button"
       className={cardClass}
       disabled={booth.status !== 'Available' || !canBook}
-      aria-label={`${booth.number}, ${booth.status}, ${booth.size}, ${formatPrice(booth.price)}`}
+      aria-label={`${booth.number}, ${booth.status}, ${booth.size}${showPrice ? `, ${formatPrice(booth.price)}` : ''}`}
       onClick={onSelect}
     >
       {content}
@@ -673,7 +669,7 @@ function BoothDetailsModal({ booth, floorName, canEdit, onEdit, onDelete, onClos
         <div className="floor-modal-fields">
           <label>Status<input value={booth.status} readOnly /></label>
           <label>Size<input value={booth.size} readOnly /></label>
-          <label>Price<input value={formatPrice(booth.price)} readOnly /></label>
+          {!canEdit && <label>Price<input value={formatPrice(booth.price)} readOnly /></label>}
           <label>Exhibitor<input value={booth.exhibitor || 'Not assigned'} readOnly /></label>
         </div>
         <div className="floor-modal-actions">
@@ -730,7 +726,6 @@ function BoothModal({ floorName, booth, onClose, onSubmit }) {
         <div className="floor-modal-fields">
           <label>Booth number<input name="number" required maxLength="12" defaultValue={booth?.number || ''} placeholder="e.g. A06" /></label>
           <label>Booth size<input name="size" required maxLength="30" defaultValue={booth?.size || ''} placeholder="e.g. 3m × 3m" /></label>
-          <label>Booth price (USD)<input name="price" type="number" min="0" step="1" required defaultValue={booth?.price || ''} placeholder="1200" /></label>
           <label className="full">Notes <span className="optional-label">Optional</span><textarea name="notes" rows="3" defaultValue={booth?.notes || ''} placeholder="Additional booth information" /></label>
         </div>
         <div className="floor-modal-actions">
@@ -755,7 +750,6 @@ function MultipleBoothsModal({ floorName, defaults, onClose, onSubmit }) {
           <label>Booth prefix<input name="prefix" required maxLength="8" defaultValue={defaults.prefix} /></label>
           <label>Starting number<input name="startNumber" type="number" min="0" max="99999" required defaultValue={defaults.startNumber} /></label>
           <label>Booth size<input name="size" required maxLength="30" defaultValue={defaults.size} /></label>
-          <label>Booth price (USD)<input name="price" type="number" min="0" step="1" required defaultValue={defaults.price} /></label>
         </div>
         <p className="bulk-booth-note">Creates numbered available booths on this floor, starting at {defaults.prefix}{String(defaults.startNumber).padStart(2, '0')}.</p>
         <div className="floor-modal-actions">
