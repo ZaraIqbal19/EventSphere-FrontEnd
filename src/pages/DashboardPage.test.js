@@ -159,6 +159,16 @@ test('validates event dates, status, PKR prices and ticket capacity before savin
     .toBe('Start date cannot be in the past.');
   expect(validateExpoForm({ ...validForm, date: '2026-12-24' }, '2026-12-25', true))
     .toBe('Start date cannot be in the past.');
+  expect(validateExpoForm(
+    { ...validForm, date: '2026-12-24' },
+    '2026-12-25',
+    { date: '2026-12-23', endDate: validForm.endDate }
+  )).toBe('Start date cannot be in the past.');
+  expect(validateExpoForm(
+    { ...validForm, date: '2026-12-24', endDate: '2026-12-24', status: 'Completed' },
+    '2026-12-25',
+    { date: '2026-12-24', endDate: '2026-12-24' }
+  )).toBe('');
   expect(validateExpoForm({ ...validForm, date: '2026-12-25', endDate: '2026-12-24' }, '2026-12-25'))
     .toBe('End date cannot be in the past.');
   expect(validateExpoForm({ ...validForm, endDate: '2027-01-09' }, '2026-12-25'))
@@ -224,6 +234,7 @@ test('opens edit form from the expo list when the backend detail route is missin
   };
   expoApi.listManaged.mockResolvedValue({ data: [item] });
   expoApi.getManaged.mockRejectedValue(Object.assign(new Error('Route not found'), { status: 404 }));
+  expoApi.updateManaged.mockResolvedValue({ data: { Message: 'Expo updated' } });
 
   render(
     <MemoryRouter
@@ -276,6 +287,17 @@ test('edit form disables past dates and preserves the Completed status option', 
   expect(await screen.findByLabelText('Status')).toHaveValue('Completed');
   expect(within(await screen.findByLabelText('Status')).getAllByRole('option').map(option => option.textContent))
     .toEqual(['Planning', 'Published', 'Completed']);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save expo' }));
+  await waitFor(() => expect(expoApi.updateManaged).toHaveBeenCalledWith(
+    'completed-expo',
+    expect.objectContaining({
+      date: yesterdayValue,
+      endDate: yesterdayValue,
+      status: 'Completed'
+    })
+  ));
+  expect(await screen.findByText('Expo updated successfully')).toBeInTheDocument();
 });
 
 test('Save expo sends Completed status through the organizer update API', async () => {
@@ -363,7 +385,8 @@ test('Save expo sends edited details through the organizer update API', async ()
     expect(expoApi.updateManaged).toHaveBeenCalledWith('expo-1', expect.objectContaining({
       title: 'Updateable Expo',
       status: 'Published',
-      currency: 'PKR'
+      date: dateValue(start),
+      endDate: dateValue(end)
     }));
   });
   expect(expoApi.publishManaged).not.toHaveBeenCalled();
