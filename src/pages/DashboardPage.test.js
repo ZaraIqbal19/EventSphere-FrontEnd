@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { analyticsApi } from '../api/analyticsApi';
+import { attendeeApi } from '../api/attendeeApi';
 import { exhibitorApi } from '../api/exhibitorApi';
 import { expoApi } from '../api/expoApi';
 import { notificationApi } from '../api/notificationApi';
@@ -22,6 +23,7 @@ jest.mock('../api/notificationApi', () => ({
 }));
 jest.mock('../api/expoApi', () => ({
   expoApi: {
+    list: jest.fn(),
     listManaged: jest.fn(),
     listDraft: jest.fn(),
     listPublishedManaged: jest.fn(),
@@ -157,6 +159,45 @@ test('shows exhibitor status on the attendee dashboard without opening the appli
   expect(await screen.findByText('Pending organizer approval')).toBeInTheDocument();
   expect(getExhibitorStatus).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('loads expo exhibitors, opens their profiles, and loads their booth details for attendees', async () => {
+  useAuth.mockReturnValue({
+    user: { role: 'attendee', name: 'Alex Carter', email: 'alex@example.com' },
+    logout: jest.fn(),
+    updateUser: jest.fn(),
+    getExhibitorStatus: jest.fn().mockResolvedValue('none'),
+    isAuthenticated: true
+  });
+  expoApi.list.mockResolvedValue({ data: [{ id: 'expo-1', title: 'Technology Expo' }] });
+  const getExpoExhibitors = jest.spyOn(attendeeApi, 'getExpoExhibitors').mockResolvedValue({
+    data: { Exhibitors: [{ _id: 'exhibitor-1', companyName: 'Northstar Events', boothId: 'booth-1' }] }
+  });
+  const getExhibitorProfile = jest.spyOn(attendeeApi, 'getExhibitorProfile').mockResolvedValue({
+    data: { Exhibitor: { _id: 'exhibitor-1', companyName: 'Northstar Events', description: 'Event production', boothId: 'booth-1' } }
+  });
+  const getBoothDetails = jest.spyOn(attendeeApi, 'getBoothDetails').mockResolvedValue({
+    data: { Booth: { _id: 'booth-1', boothNumber: 'A12', location: 'Hall A' } }
+  });
+
+  render(
+    <MemoryRouter
+      initialEntries={['/attendee/directory']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  expect(await screen.findByRole('heading', { name: 'Northstar Events' })).toBeInTheDocument();
+  expect(getExpoExhibitors).toHaveBeenCalledWith('expo-1');
+  fireEvent.click(screen.getByRole('button', { name: 'View profile' }));
+  expect(await screen.findByRole('dialog', { name: 'Northstar Events' })).toBeInTheDocument();
+  expect(await screen.findByText('Event production')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'View booth details' }));
+  expect(await screen.findByText('A12')).toBeInTheDocument();
+  expect(getExhibitorProfile).toHaveBeenCalledWith('exhibitor-1');
+  expect(getBoothDetails).toHaveBeenCalledWith('booth-1');
 });
 
 test('create expo form disables past dates, requires end date after start, and uses PKR statuses', async () => {

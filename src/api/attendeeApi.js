@@ -3,6 +3,10 @@ import { mockApi } from './mockApi';
 
 const PROFILE_PICTURE_UPDATE_PATH = '/attendee/update-profile-picture';
 const PROFILE_PICTURE_DELETE_PATH = '/attendee/delete-profile-picture';
+const attendeeResourcePath = (resource, id) => {
+  if (id == null || !String(id).trim()) throw new Error('A valid ID is required.');
+  return `/attendee/${resource}/${encodeURIComponent(String(id).trim())}`;
+};
 
 async function updateProfilePicture(file) {
   const formData = new FormData();
@@ -44,5 +48,9 @@ export const attendeeApi = {
   uploadProfilePicture: updateProfilePicture,
   updateProfilePicture,
   deleteProfilePicture: () => authRequest('DELETE', PROFILE_PICTURE_DELETE_PATH),
-  getActivitySummary: () => authRequest('GET', '/attendee/activity-summary')
+  getActivitySummary: () => authRequest('GET', '/attendee/activity-summary'),
+  getMyExpoRegistrations: () => authRequest('GET', '/attendee/my-expo-registrations'),
+  getExpoExhibitors: expoId => authRequest('GET', attendeeResourcePath('expo-exhibitors', expoId)),
+  getExhibitorProfile: exhibitorId => authRequest('GET', attendeeResourcePath('exhibitor-profile', exhibitorId)),
+  getBoothDetails: boothId => authRequest('GET', attendeeResourcePath('booths', boothId))
 };
