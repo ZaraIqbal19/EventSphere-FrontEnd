@@ -2,6 +2,7 @@ import { send, authRequest } from './apiClient';
 
 const post = (path, body) => send('POST', path, body);
 const authPost = (path, body) => authRequest('POST', path, body);
+const tokenPost = (path, token) => send('POST', path, undefined, token);
 
 const toUser = user => ({ ...user, id: user._id, role: user.role?.toLowerCase() });
 
@@ -45,8 +46,8 @@ export const authApi = {
   verifyOtp: payload => post('/auth/verify-otp', payload),
   resendOtp: payload => post('/auth/resend-otp', payload),
   login: loginUser,
-  logout: () => post('/auth/logout'),
-  logoutAll: () => post('/auth/logout-all'),
+  logout: token => tokenPost('/auth/logout', token),
+  logoutAll: token => tokenPost('/auth/logout-all', token),
   forgotPassword: payload => post('/auth/forgot-password', payload),
   resetPassword: payload => post('/auth/reset-password', payload),
   myProfile: getProfile,
