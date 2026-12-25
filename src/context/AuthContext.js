@@ -148,10 +148,34 @@ export function AuthProvider({ children }) {
       }
 
       const returnedProfile = responseData?.user || responseData?.profile;
-      if (returnedProfile && typeof returnedProfile === 'object') {
-        setUser(current => current ? { ...current, ...returnedProfile } : current);
-      }
+      const verifiedEmail = payload.email || responseData?.email;
+      setUser(current => {
+        if (!current) return current;
+        const updatedUser = {
+          ...current,
+          ...(returnedProfile && typeof returnedProfile === 'object' ? returnedProfile : {}),
+          ...(verifiedEmail && { email: verifiedEmail })
+        };
+        delete updatedUser.pendingEmail;
+        return updatedUser;
+      });
       return responseData;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const changeEmail = async (payload) => {
+    setLoading(true);
+    try {
+      const response = await authApi.changeEmail(payload);
+      const responseData = response.data?.data || response.data;
+      if (responseData?.success === false || responseData?.emailVerificationRequired !== true) {
+        throw new Error(responseData?.message || 'Unable to start the email change');
+      }
+      const pendingEmail = responseData.pendingEmail || payload.newEmail;
+      setUser(current => current ? { ...current, pendingEmail } : current);
+      return { ...responseData, pendingEmail };
     } finally {
       setLoading(false);
     }
@@ -232,12 +256,17 @@ export function AuthProvider({ children }) {
       throw new Error(responseData.message || 'Unable to update your profile');
     }
 
+    const emailVerificationRequired = responseData?.emailVerificationRequired === true;
     const returnedProfile = responseData?.user || responseData?.profile;
     const profileUpdates = returnedProfile && typeof returnedProfile === 'object'
       ? { ...payload, ...returnedProfile }
       : payload;
-    setUser(current => current ? { ...current, ...profileUpdates } : current);
-    return profileUpdates;
+    setUser(current => current ? {
+      ...current,
+      ...profileUpdates,
+      ...(emailVerificationRequired && { email: current.email })
+    } : current);
+    return { ...profileUpdates, emailVerificationRequired };
   };
 
   const clearWelcomeNotice = useCallback(() => setWelcomeNotice(null), []);
@@ -245,7 +274,7 @@ export function AuthProvider({ children }) {
   const isAuthenticated = Boolean(user && localStorage.getItem('eventsphere_token'));
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, verifyOtp, verifyEmailChange, resendEmailChangeOtp, applyExhibitor, refreshProfile, updateProfile, logout, logoutAll, updateUser, isAuthenticated, welcomeNotice, clearWelcomeNotice, logoutWarning, clearLogoutWarning }}>
+    <AuthContext.Provider value={{ user, loading, login, register, verifyOtp, changeEmail, verifyEmailChange, resendEmailChangeOtp, applyExhibitor, refreshProfile, updateProfile, logout, logoutAll, updateUser, isAuthenticated, welcomeNotice, clearWelcomeNotice, logoutWarning, clearLogoutWarning }}>
       {children}
     </AuthContext.Provider>
   );

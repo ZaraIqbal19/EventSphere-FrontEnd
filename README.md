@@ -16,11 +16,11 @@ Attendees stay on the public event-discovery site after login or registration. A
 
 Attendees can also open **My Registrations** to search and filter event registrations, review attendee and payment details, and reuse the existing digital ticket tools. The built-in Alex demo account gets clearly labeled preview-only sample registrations when it has no saved bookings; these samples do not create bookings, payments, or tickets.
 
-This repository contains the React frontend; most app services use the local mock API and demo data, with changes stored in the browser's localStorage. Authentication requests use the backend configured by `REACT_APP_API_URL` in `.env` (currently the live EventSphere API); email verification posts the address and OTP to `/auth/verify-otp`, and password recovery uses `/auth/forgot-password` and `/auth/reset-password`. Demo prices, demo payments, and demo passes are not real transactions and are not valid for real-world entry. Simulated payment is disabled in production builds. Do not deploy the mock API for real customers.
+This repository contains the React frontend; most domain services use the local mock API and demo data, with changes stored in the browser's localStorage. Authentication requests use the backend configured by `REACT_APP_API_URL` in `.env` (currently the live EventSphere API). Profile settings load and update account information through `/auth/myprofile` and `/auth/update-profile`. The Change Email dialog is available to organizers, attendees and exhibitors; it starts verification with authenticated `/auth/change-email` and updates the saved email only after `/auth/verify-email-change` succeeds. Email verification posts the address and OTP to `/auth/verify-otp`, and password recovery uses `/auth/forgot-password` and `/auth/reset-password`. Demo prices, demo payments, and demo passes are not real transactions and are not valid for real-world entry. Simulated payment is disabled in production builds. Do not deploy the mock API for real customers.
 
 ## Mock API
 
-The application uses `src/api` service modules backed by `src/mock-data` and `src/api/mockApi.js`. Mock API CRUD changes persist in localStorage. Floor and booth management starts with local sample data. The frontend does not send requests to a backend.
+Most domain service modules use `src/mock-data` and `src/api/mockApi.js`; mock CRUD changes persist in localStorage and floor and booth management starts with local sample data. Authentication and account actions are separate and use the backend URL configured by `REACT_APP_API_URL`.
 
 ### Exhibitor booth demo payments
 

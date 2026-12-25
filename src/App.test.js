@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import App from './App';
 import { authApi } from './api/authApi';
 import { bookingApi } from './api/bookingApi';
+import { attendeeApi } from './api/attendeeApi';
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/');
@@ -203,6 +204,82 @@ test('updates the signed-in attendee profile through the profile API', async () 
 
   expect(await screen.findByText('Your profile has been updated.')).toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem('eventsphere_user')).name).toBe('Alex Updated');
+});
+
+test.each([
+  ['organizer', '/organizer/profile'],
+  ['attendee', '/account/profile'],
+  ['exhibitor', '/exhibitor/profile']
+])('changes email from the separate profile dialog for %s accounts', async (role, path) => {
+  const user = {
+    id: `${role}-test`,
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    company: 'Nova Exhibitions',
+    role
+  };
+  localStorage.setItem('eventsphere_token', `${role}-session`);
+  localStorage.setItem('eventsphere_user', JSON.stringify(user));
+  jest.spyOn(authApi, 'myProfile').mockResolvedValue({ data: { user } });
+  const changeEmail = jest.spyOn(authApi, 'changeEmail')
+    .mockRejectedValueOnce(new Error('This email is already registered'))
+    .mockResolvedValue({
+    data: {
+      message: 'OTP sent to your new email.',
+      emailVerificationRequired: true,
+      pendingEmail: 'new@example.com'
+    }
+  });
+  const verifyEmailChange = jest.spyOn(authApi, 'verifyEmailChange').mockResolvedValue({
+    data: { success: true, verified: true }
+  });
+  const resendEmailChangeOtp = jest.spyOn(authApi, 'resendEmailChangeOtp').mockResolvedValue({
+    data: { Message: 'A new code was sent.' }
+  });
+  jest.spyOn(attendeeApi, 'getActivitySummary').mockResolvedValue({ data: { registrations: 0 } });
+  window.history.replaceState({}, '', path);
+  render(<App />);
+
+  await waitFor(() => expect(screen.queryByText(/refreshing your profile/i)).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: 'Change Email' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Change email' });
+  expect(within(dialog).getByLabelText('Current email')).toHaveValue('alex@example.com');
+
+  fireEvent.change(within(dialog).getByLabelText('New email'), { target: { value: 'new@example.com' } });
+  fireEvent.change(within(dialog).getByLabelText('Confirm new email'), { target: { value: 'different@example.com' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Update email' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(/do not match/i);
+  expect(changeEmail).not.toHaveBeenCalled();
+
+  fireEvent.change(within(dialog).getByLabelText('Confirm new email'), { target: { value: 'new@example.com' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Update email' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('This email is already registered');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Update email' }));
+  expect(await within(dialog).findByLabelText('Verification code')).toBeInTheDocument();
+  expect(changeEmail).toHaveBeenCalledTimes(2);
+  expect(changeEmail).toHaveBeenLastCalledWith({ newEmail: 'new@example.com' });
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close change email dialog' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Change Email' }));
+  const reopenedDialog = await screen.findByRole('dialog', { name: 'Change email' });
+  expect(within(reopenedDialog).getByLabelText('Verification code')).toBeInTheDocument();
+
+  fireEvent.click(within(reopenedDialog).getByRole('button', { name: 'Resend code' }));
+  expect(resendEmailChangeOtp).toHaveBeenCalledWith({ email: 'new@example.com' });
+  await waitFor(() => expect(within(reopenedDialog).getByRole('status')).toHaveTextContent(/A new code was sent/));
+  fireEvent.change(within(reopenedDialog).getByLabelText('Verification code'), { target: { value: '123456' } });
+  fireEvent.click(within(reopenedDialog).getByRole('button', { name: 'Verify email' }));
+
+  await waitFor(() => {
+    expect(within(reopenedDialog).getByRole('status')).toHaveTextContent('Your email address has been updated.');
+  });
+  expect(verifyEmailChange).toHaveBeenCalledWith({ email: 'new@example.com', otp: '123456' });
+  await waitFor(() => {
+    expect(JSON.parse(localStorage.getItem('eventsphere_user')).email).toBe('new@example.com');
+  });
+
+  fireEvent.click(within(reopenedDialog).getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(screen.getByLabelText('Email address')).toHaveValue('new@example.com'));
 });
 
 test('sends a password-reset request from the forgot password page', async () => {

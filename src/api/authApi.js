@@ -35,6 +35,17 @@ const updateProfile = async payload => {
   };
 };
 
+const requestEmailChange = async ({ newEmail }) => {
+  const { data } = await authPost('/auth/change-email', { newEmail });
+  return {
+    data: {
+      message: data.Message,
+      emailVerificationRequired: data.EmailVerificationRequired,
+      pendingEmail: data.PendingEmail
+    }
+  };
+};
+
 const applyExhibitor = async ({ company, companyName }) => {
   await authPost('/auth/apply-exhibitor', { companyName: companyName || company });
   const { data: user } = await getProfile();
@@ -52,6 +63,7 @@ export const authApi = {
   resetPassword: payload => post('/auth/reset-password', payload),
   myProfile: getProfile,
   updateProfile,
+  changeEmail: requestEmailChange,
   verifyEmailChange: payload => authPost('/auth/verify-email-change', payload),
   resendEmailChangeOtp: payload => authPost('/auth/resend-email-change-otp', payload),
   applyExhibitor

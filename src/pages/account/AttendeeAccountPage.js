@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { FiArrowRight, FiCalendar, FiMapPin, FiUser } from 'react-icons/fi';
 import { bookingApi } from '../../api/bookingApi';
+import ChangeEmailDialog from '../../components/account/ChangeEmailDialog';
 import AccountNavigation from '../../components/account/AccountNavigation';
 import TicketPassTools from '../../components/tickets/TicketPassTools';
 import PublicFooter from '../../components/common/PublicFooter';
@@ -35,6 +36,7 @@ export default function AttendeeAccountPage() {
   const [activity, setActivity] = useState(null);
   const [activityLoading, setActivityLoading] = useState(false);
   const [activityError, setActivityError] = useState('');
+  const [changeEmailOpen, setChangeEmailOpen] = useState(false);
 
   useEffect(() => {
     setName(user?.name || '');
@@ -211,11 +213,20 @@ export default function AttendeeAccountPage() {
                 <input id="account-name" value={name} onChange={event => setName(event.target.value)} />
                 <label htmlFor="account-email">Email address</label>
                 <input id="account-email" type="email" value={user?.email || ''} readOnly />
+                <button type="button" className="btn btn-outline-dark" onClick={() => setChangeEmailOpen(true)}>
+                  Change Email
+                </button>
                 <div className="account-profile-footer">
                   <span>{profileMessage || 'Your email is used to identify your bookings.'}</span>
                   <button className="btn btn-dark" type="submit" disabled={savingProfile}>{savingProfile ? 'Saving…' : 'Save changes'}</button>
                 </div>
               </form>
+              {changeEmailOpen && (
+                <ChangeEmailDialog
+                  currentEmail={user?.email || ''}
+                  onClose={() => setChangeEmailOpen(false)}
+                />
+              )}
               <div className="account-activity-summary" aria-live="polite">
                 <h3>Activity summary</h3>
                 {activityLoading && <p>Loading activity…</p>}

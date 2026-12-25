@@ -20,6 +20,7 @@ import { bookingApi } from '../api/bookingApi';
 import Toast from '../components/common/Toast';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import ThemeToggle from '../components/common/ThemeToggle';
+import ChangeEmailDialog from '../components/account/ChangeEmailDialog';
 import { getTicketTypes } from '../utils/eventTickets';
 import BoothManagement from '../components/booths/BoothManagement';
 import ExhibitorPaymentHistory from '../components/booths/ExhibitorPaymentHistory';
@@ -645,6 +646,7 @@ function ExhibitorProfile({user,updateUser,notify}) {
   const [readingLogo,setReadingLogo]=useState(false);
   const [savingProfile,setSavingProfile]=useState(false);
   const [profileError,setProfileError]=useState('');
+  const [changeEmailOpen,setChangeEmailOpen]=useState(false);
   const logoInput=useRef(null);
   useEffect(() => {
     setForm({
@@ -701,7 +703,6 @@ function ExhibitorProfile({user,updateUser,notify}) {
       await updateProfile({
         company:form.company.trim(),
         name:form.contact.trim(),
-        email:form.email.trim(),
         description:form.description.trim(),
         products:form.products.trim()
       });
@@ -728,14 +729,18 @@ function ExhibitorProfile({user,updateUser,notify}) {
         <div className="form-grid">
           <label>Company name<input value={form.company} onChange={e=>setForm({...form,company:e.target.value})}/></label>
           <label>Contact person<input value={form.contact} onChange={e=>setForm({...form,contact:e.target.value})}/></label>
-          <label>Email address<input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
+          <label>Email address<input type="email" value={form.email || ''} readOnly/></label>
+          <div className="full"><button type="button" className="btn btn-outline-dark" onClick={()=>setChangeEmailOpen(true)}>Change Email</button></div>
           <label>Products and services<input value={form.products} onChange={e=>setForm({...form,products:e.target.value})}/></label>
           <label className="full">Company description<textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
         </div>
         {profileError&&<p role="alert">{profileError}</p>}
-        <div className="dialog-actions"><button className="btn btn-dark" disabled={savingProfile}>{savingProfile?'Saving…':'Save changes'}</button></div>
+        <div className="dialog-actions">
+          <button className="btn btn-dark" disabled={savingProfile}>{savingProfile?'Saving…':'Save changes'}</button>
+        </div>
       </section>
     </form>
+    {changeEmailOpen&&<ChangeEmailDialog currentEmail={user.email||''} onClose={()=>setChangeEmailOpen(false)}/>}
     <SessionActions />
   </>;
 }
@@ -749,6 +754,7 @@ function AccountProfile({user,notify}) {
   });
   const [savingProfile,setSavingProfile]=useState(false);
   const [profileError,setProfileError]=useState('');
+  const [changeEmailOpen,setChangeEmailOpen]=useState(false);
   useEffect(() => {
     setForm({
       name: user.name || '',
@@ -764,7 +770,6 @@ function AccountProfile({user,notify}) {
     try{
       await updateProfile({
         name:form.name.trim(),
-        email:form.email.trim(),
         organization:form.organization.trim()
       });
       notify('Profile updated');
@@ -791,13 +796,17 @@ function AccountProfile({user,notify}) {
         <h3>Personal information</h3>
         <div className="form-grid">
           <label>Full name<input required value={form.name} onChange={event=>setForm({...form,name:event.target.value})}/></label>
-          <label>Email address<input type="email" required value={form.email} onChange={event=>setForm({...form,email:event.target.value})}/></label>
+          <label>Email address<input type="email" required value={form.email} readOnly/></label>
+          <div className="full"><button type="button" className="btn btn-outline-dark" onClick={()=>setChangeEmailOpen(true)}>Change Email</button></div>
           <label className="full">Organization (optional)<input value={form.organization} onChange={event=>setForm({...form,organization:event.target.value})} placeholder="Your organization"/></label>
         </div>
         {profileError&&<p role="alert">{profileError}</p>}
-        <div className="dialog-actions"><button className="btn btn-dark" disabled={savingProfile}>{savingProfile?'Saving…':'Save changes'}</button></div>
+        <div className="dialog-actions">
+          <button className="btn btn-dark" disabled={savingProfile}>{savingProfile?'Saving…':'Save changes'}</button>
+        </div>
       </form>
     </div>
+    {changeEmailOpen&&<ChangeEmailDialog currentEmail={user.email||''} onClose={()=>setChangeEmailOpen(false)}/>}
     <SessionActions />
   </>;
 }

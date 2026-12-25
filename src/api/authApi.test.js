@@ -82,6 +82,133 @@ test('resets a password through the live auth API with the email and OTP', async
   );
 });
 
+test('loads the signed-in profile from the live auth API', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      _id: 'user-1',
+      name: 'Alex Carter',
+      email: 'alex@example.com',
+      role: 'Attendee'
+    })
+  });
+
+  const response = await authApi.myProfile();
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/myprofile',
+    expect.objectContaining({
+      method: 'GET',
+      headers: { Authorization: 'Bearer live-token' }
+    })
+  );
+  expect(response.data).toEqual({
+    _id: 'user-1',
+    id: 'user-1',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  });
+});
+
+test('verifies an email change through the live auth API with the session token', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ success: true, verified: true })
+  });
+  const payload = { email: 'new@example.com', otp: '123456' };
+
+  await authApi.verifyEmailChange(payload);
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/verify-email-change',
+    expect.objectContaining({
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer live-token'
+      },
+      body: JSON.stringify(payload)
+    })
+  );
+});
+
+test('starts an authenticated email-change request through the live auth API', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      Message: 'OTP sent.',
+      EmailVerificationRequired: true,
+      PendingEmail: 'new@example.com'
+    })
+  });
+
+  const response = await authApi.changeEmail({ newEmail: 'new@example.com' });
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/change-email',
+    expect.objectContaining({
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer live-token'
+      },
+      body: JSON.stringify({ newEmail: 'new@example.com' })
+    })
+  );
+  expect(response.data).toEqual({
+    message: 'OTP sent.',
+    emailVerificationRequired: true,
+    pendingEmail: 'new@example.com'
+  });
+});
+
+test('updates a profile through the live auth API with the session token', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      Message: 'Profile updated.',
+      EmailVerificationRequired: false,
+      User: {
+        _id: 'user-1',
+        name: 'Alex Carter',
+        email: 'alex@example.com',
+        role: 'Attendee'
+      }
+    })
+  });
+  const payload = { name: 'Alex Carter' };
+
+  const response = await authApi.updateProfile(payload);
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/update-profile',
+    expect.objectContaining({
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer live-token'
+      },
+      body: JSON.stringify(payload)
+    })
+  );
+  expect(response.data).toEqual({
+    message: 'Profile updated.',
+    emailVerificationRequired: false,
+    user: {
+      _id: 'user-1',
+      id: 'user-1',
+      name: 'Alex Carter',
+      email: 'alex@example.com',
+      role: 'attendee'
+    }
+  });
+});
+
 test('logs in through the live auth API and loads the profile with its token', async () => {
   const fetchMock = jest.spyOn(global, 'fetch')
     .mockResolvedValueOnce({
