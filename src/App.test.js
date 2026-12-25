@@ -709,42 +709,38 @@ test('logs an attendee out from all devices through the profile menu', async () 
   expect(localStorage.getItem('eventsphere_user')).toBeNull();
 });
 
-test('public registration defaults to attendee and only offers public account types', async () => {
-  window.history.replaceState({}, '', '/register?role=organizer');
+test('public registration only offers attendee accounts regardless of role query', async () => {
+  window.history.replaceState({}, '', '/register?role=exhibitor');
   render(<App />);
 
-  expect(await screen.findByText(/create an attendee or exhibitor account/i)).toBeInTheDocument();
+  expect(await screen.findByText(/create an attendee account/i)).toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: 'Account type' })).toHaveValue('attendee');
   expect(screen.getByRole('option', { name: 'Attendee' })).toBeInTheDocument();
-  expect(screen.getByRole('option', { name: 'Exhibitor' })).toBeInTheDocument();
+  expect(screen.getAllByRole('option')).toHaveLength(1);
   expect(screen.queryByRole('option', { name: 'Organizer' })).not.toBeInTheDocument();
   expect(screen.queryByRole('option', { name: 'Admin' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Company name')).not.toBeInTheDocument();
 });
 
-test('allows an exhibitor to create an account with their company name', async () => {
+test('submits an attendee registration to the backend even with an exhibitor role query', async () => {
   window.history.replaceState({}, '', '/register?role=exhibitor');
+  const register = jest.spyOn(authApi, 'register').mockResolvedValue({ data: { success: true } });
   render(<App />);
 
-  expect(await screen.findByRole('combobox', { name: 'Account type' })).toHaveValue('exhibitor');
+  expect(await screen.findByRole('combobox', { name: 'Account type' })).toHaveValue('attendee');
   fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Taylor Morgan' } });
-  fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Northstar Events' } });
   fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'taylor@example.com' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Experiences123' } });
   fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
   expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '123456' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
-
-  expect(await screen.findByRole('button', { name: 'Log out' })).toBeInTheDocument();
-  expect(window.location.pathname).toBe('/exhibitor');
-  expect(JSON.parse(localStorage.getItem('eventsphere_user'))).toMatchObject({
+  expect(register).toHaveBeenCalledWith(expect.objectContaining({
     name: 'Taylor Morgan',
-    role: 'exhibitor',
-    company: 'Northstar Events'
-  });
+    email: 'taylor@example.com',
+    password: 'Experiences123',
+    role: 'attendee'
+  }));
 });
 
 test('opens the attendee workspace from the legacy attendee dashboard route', async () => {
