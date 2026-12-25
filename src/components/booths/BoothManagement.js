@@ -51,7 +51,22 @@ function getBulkBoothDefaults(booths) {
 
 export default function BoothManagement({ role, notify }) {
   const navigate = useNavigate();
-  const { floors, booths, addFloor, updateFloor, deleteFloor, addBooth, addBooths, updateBooth, removeBooth, setFloorBooths } = useBoothFloorPlan();
+  const {
+    floors,
+    booths,
+    floorLoading,
+    floorError,
+    boothError,
+    reloadFloors,
+    addFloor,
+    updateFloor,
+    deleteFloor,
+    addBooth,
+    addBooths,
+    updateBooth,
+    removeBooth,
+    setFloorBooths
+  } = useBoothFloorPlan();
   const canManageFloors = role === 'organizer';
   const isExhibitor = role === 'exhibitor';
   const [expos, setExpos] = useState(mockExpos);
@@ -72,8 +87,6 @@ export default function BoothManagement({ role, notify }) {
   const [boothDetails, setBoothDetails] = useState(null);
   const [boothToEdit, setBoothToEdit] = useState(null);
   const [boothToDelete, setBoothToDelete] = useState(null);
-  const [boothToAssign, setBoothToAssign] = useState(null);
-  const [approvedExhibitors, setApprovedExhibitors] = useState([]);
   const [applicationStatus, setApplicationStatus] = useState(isExhibitor ? 'Loading' : '');
   const [bookingPayment, setBookingPayment] = useState(null);
   const [checkoutStep, setCheckoutStep] = useState('summary');
@@ -98,20 +111,24 @@ export default function BoothManagement({ role, notify }) {
   }, [isExhibitor]);
 
   useEffect(() => {
-    if (!selectedFloor) return undefined;
+    if (!selectedFloor || (canManageFloors && floorLoading)) return undefined;
     let active = true;
-    Promise.resolve(boothApi.getForExpo?.(selectedFloor.expoId)).catch(() => {});
     Promise.resolve(boothApi.getForFloor?.(selectedFloor.id))
       .then(response => {
         if (active && Array.isArray(response?.data)) setFloorBooths(selectedFloor.id, response.data);
       })
-      .catch(() => {});
+      .catch(error => {
+        if (active) notify(error?.message || 'Booths for this floor could not be loaded.');
+      });
     return () => { active = false; };
-  }, [selectedFloor, setFloorBooths]);
+  }, [selectedFloor, floorLoading, setFloorBooths]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const floorBooths = selectedFloor
     ? booths.filter(booth => booth.floorId === selectedFloor.id)
     : [];
+  const floorCapacityValue = Number(selectedFloor?.maxBooths);
+  const floorCapacity = Number.isFinite(floorCapacityValue) ? floorCapacityValue : 30;
+  const floorAtCapacity = Boolean(selectedFloor) && floorBooths.length >= floorCapacity;
   const bulkBoothDefaults = getBulkBoothDefaults(floorBooths);
   const filteredBooths = floorBooths.filter(booth => (
     (statusFilter === 'All statuses' || booth.status === statusFilter)
@@ -121,6 +138,18 @@ export default function BoothManagement({ role, notify }) {
     ...result,
     [status]: floorBooths.filter(booth => booth.status === status).length
   }), {});
+
+  const canCreateBooths = count => {
+    if (!selectedFloor || !floors.some(floor => floor.id === selectedFloor.id)) {
+      notify('Select a floor owned by your organizer account.');
+      return false;
+    }
+    if (floorBooths.length + count > floorCapacity) {
+      notify(`This floor can hold a maximum of ${floorCapacity} booths.`);
+      return false;
+    }
+    return true;
+  };
 
   const saveFloor = async event => {
     event.preventDefault();
@@ -182,15 +211,13 @@ export default function BoothManagement({ role, notify }) {
       number: String(formData.get('number')).trim().toUpperCase(),
       size: String(formData.get('size')).trim(),
       price: Number(formData.get('price')),
-      status: String(formData.get('status')),
-      exhibitor: String(formData.get('exhibitor')).trim()
+      status: 'Available',
+      exhibitor: '',
+      notes: String(formData.get('notes') || '').trim()
     };
+    if (!canCreateBooths(1)) return;
     if (floorBooths.some(item => item.number.toLowerCase() === booth.number.toLowerCase())) {
       notify('That booth number already exists on this floor.');
-      return;
-    }
-    if (['Reserved', 'Booked'].includes(booth.status) && !booth.exhibitor) {
-      notify('Add the exhibitor name for reserved or booked booths.');
       return;
     }
     try {
@@ -219,6 +246,7 @@ export default function BoothManagement({ role, notify }) {
       notify('Enter a valid booth count, prefix, starting number, size, and price.');
       return;
     }
+    if (!canCreateBooths(count)) return;
 
     const numberWidth = Math.max(2, String(startNumber + count - 1).length);
     const generatedBooths = Array.from({ length: count }, (_value, index) => ({
@@ -227,7 +255,8 @@ export default function BoothManagement({ role, notify }) {
       size,
       price,
       status: 'Available',
-      exhibitor: ''
+      exhibitor: '',
+      notes: ''
     }));
     const currentNumbers = new Set(floorBooths.map(booth => booth.number.toLowerCase()));
     if (generatedBooths.some(booth => currentNumbers.has(booth.number.toLowerCase()))) {
@@ -241,6 +270,11 @@ export default function BoothManagement({ role, notify }) {
       setMultipleBoothsDialogOpen(false);
       notify(`${generatedBooths.length} booths added to ${selectedFloor.name}.`);
     } catch (error) {
+      if (Array.isArray(error?.createdBooths) && error.createdBooths.length) {
+        addBooths(error.createdBooths);
+        notify(`${error.createdBooths.length} of ${generatedBooths.length} booths were created. ${error.message || ''}`.trim());
+        return;
+      }
       notify(error?.message || 'Booths could not be created.');
     }
   };
@@ -308,7 +342,7 @@ export default function BoothManagement({ role, notify }) {
   };
 
   const viewBoothDetails = async booth => {
-    if (!selectedFloor) return;
+    if (!selectedFloor || !floors.some(floor => floor.id === selectedFloor.id)) return;
     try {
       const response = await boothApi.getBoothFromFloor(selectedFloor.id, booth.id);
       setBoothDetails(response.data);
@@ -319,19 +353,21 @@ export default function BoothManagement({ role, notify }) {
 
   const saveBoothEdit = async event => {
     event.preventDefault();
-    if (!selectedFloor || !boothToEdit) return;
+    if (!canManageFloors || !selectedFloor || !boothToEdit
+      || !floors.some(floor => floor.id === selectedFloor.id)
+      || boothToEdit.floorId !== selectedFloor.id) return;
     const formData = new FormData(event.currentTarget);
     const updates = {
       number: String(formData.get('number')).trim().toUpperCase(),
       size: String(formData.get('size')).trim(),
       price: Number(formData.get('price')),
-      status: String(formData.get('status')),
-      exhibitor: String(formData.get('exhibitor')).trim()
+      notes: String(formData.get('notes') || '').trim()
     };
     try {
-      await boothApi.updateInExpo(selectedFloor.expoId, boothToEdit.id, updates);
-      updateBooth(boothToEdit.id, updates);
-      setBoothDetails(current => current ? { ...current, ...updates } : current);
+      const response = await boothApi.updateBooth(selectedFloor.id, boothToEdit.id, updates);
+      const saved = response.data?.data || response.data;
+      updateBooth(boothToEdit.id, saved);
+      setBoothDetails(current => current ? { ...current, ...saved } : current);
       setBoothToEdit(null);
       notify(`Booth ${updates.number} updated successfully.`);
     } catch (error) {
@@ -339,46 +375,12 @@ export default function BoothManagement({ role, notify }) {
     }
   };
 
-  const openBoothAssignment = async booth => {
-    try {
-      const response = await exhibitorApi.getRegistered();
-      const exhibitors = response.data?.data || response.data;
-      setApprovedExhibitors((exhibitors || []).filter(item => item.status === 'Approved'));
-      setBoothDetails(null);
-      setBoothToAssign(booth);
-    } catch (error) {
-      notify(error?.message || 'Approved exhibitors could not be loaded.');
-    }
-  };
-
-  const assignSelectedBooth = async event => {
-    event.preventDefault();
-    if (!selectedFloor || !boothToAssign) return;
-    const formData = new FormData(event.currentTarget);
-    const exhibitorId = String(formData.get('exhibitorId'));
-    const exhibitor = approvedExhibitors.find(item => item.id === exhibitorId);
-    if (!exhibitor) return;
-    try {
-      const response = await boothApi.assignInExpo(selectedFloor.expoId, boothToAssign.id, {
-        exhibitorId,
-        exhibitor: exhibitor.company
-      });
-      const assigned = response.data?.data || response.data;
-      updateBooth(boothToAssign.id, {
-        status: 'Booked',
-        exhibitor: assigned?.exhibitor || exhibitor.company
-      });
-      setBoothToAssign(null);
-      notify(`Booth ${boothToAssign.number} assigned to ${exhibitor.company}.`);
-    } catch (error) {
-      notify(error?.message || 'Booth could not be assigned.');
-    }
-  };
-
   const removeSelectedBooth = async () => {
-    if (!selectedFloor || !boothToDelete) return;
+    if (!canManageFloors || !selectedFloor || !boothToDelete
+      || !floors.some(floor => floor.id === selectedFloor.id)
+      || boothToDelete.floorId !== selectedFloor.id) return;
     try {
-      await boothApi.deleteInExpo(selectedFloor.expoId, boothToDelete.id);
+      await boothApi.deleteBooth(selectedFloor.id, boothToDelete.id);
       removeBooth(boothToDelete.id);
       setBoothDetails(null);
       setBoothToDelete(null);
@@ -426,7 +428,16 @@ export default function BoothManagement({ role, notify }) {
         </div>
       )}
 
-      {floors.length > 0 ? (
+      {canManageFloors && (floorError || boothError) && (
+        <div className="exhibitor-approval-notice" role="alert">
+          {floorError || boothError}
+          <button type="button" className="btn btn-light" onClick={reloadFloors}>Retry</button>
+        </div>
+      )}
+
+      {floorLoading ? (
+        <div className="floor-empty-state floor-empty-state--large" role="status">Loading floors and booths…</div>
+      ) : floors.length > 0 ? (
         <>
           <div className="floor-tabs" role="tablist" aria-label="Expo floors">
             {floors.map(floor => {
@@ -460,8 +471,8 @@ export default function BoothManagement({ role, notify }) {
                   <div className="floor-manager-actions">
                     <button type="button" className="floor-icon-button" aria-label={`Edit ${selectedFloor.name}`} onClick={() => setFloorDialog({ floor: selectedFloor })}><FiEdit2 /> Edit</button>
                     <button type="button" className="floor-icon-button danger" aria-label={`Delete ${selectedFloor.name}`} onClick={() => setFloorToDelete(selectedFloor)}><FiTrash2 /> Delete</button>
-                    <button type="button" className="floor-icon-button" onClick={() => setMultipleBoothsDialogOpen(true)}><FiLayers /> Add Multiple Booths</button>
-                    <button type="button" className="btn btn-dark" onClick={() => setBoothDialogOpen(true)}><FiPlus /> Add Booth</button>
+                    <button type="button" className="floor-icon-button" disabled={floorAtCapacity} onClick={() => setMultipleBoothsDialogOpen(true)}><FiLayers /> Add Multiple Booths</button>
+                    <button type="button" className="btn btn-dark" disabled={floorAtCapacity} onClick={() => setBoothDialogOpen(true)}><FiPlus /> Add Booth</button>
                   </div>
                 )}
               </div>
@@ -579,31 +590,8 @@ export default function BoothManagement({ role, notify }) {
           canEdit={canManageFloors}
           onEdit={() => { setBoothToEdit(boothDetails); setBoothDetails(null); }}
           onDelete={() => setBoothToDelete(boothDetails)}
-          onAssign={boothDetails.status === 'Available' ? () => openBoothAssignment(boothDetails) : null}
           onClose={() => setBoothDetails(null)}
         />
-      )}
-      {boothToAssign && (
-        <div className="floor-modal-backdrop" role="presentation" onMouseDown={() => setBoothToAssign(null)}>
-          <form className="floor-modal" role="dialog" aria-modal="true" aria-labelledby="assign-booth-title" onMouseDown={event => event.stopPropagation()} onSubmit={assignSelectedBooth}>
-            <div className="floor-modal-header">
-              <div><span className="booth-eyebrow">{selectedFloor?.name}</span><h2 id="assign-booth-title">Assign booth {boothToAssign.number}</h2></div>
-              <button type="button" aria-label="Close dialog" className="floor-modal-close" onClick={() => setBoothToAssign(null)}><FiX /></button>
-            </div>
-            <div className="floor-modal-fields">
-              <label className="full">Approved exhibitor
-                <select name="exhibitorId" required defaultValue="">
-                  <option value="" disabled>Select an approved exhibitor</option>
-                  {approvedExhibitors.map(exhibitor => <option value={exhibitor.id} key={exhibitor.id}>{exhibitor.company}</option>)}
-                </select>
-              </label>
-            </div>
-            <div className="floor-modal-actions">
-              <button type="button" className="btn btn-light" onClick={() => setBoothToAssign(null)}>Cancel</button>
-              <button type="submit" className="btn btn-dark" disabled={approvedExhibitors.length === 0}>Assign booth</button>
-            </div>
-          </form>
-        </div>
       )}
       {boothToDelete && (
         <ConfirmDialog
@@ -671,7 +659,7 @@ function BoothCard({ booth, floorName, role, canBook, onSelect }) {
   );
 }
 
-function BoothDetailsModal({ booth, floorName, canEdit, onEdit, onDelete, onAssign, onClose }) {
+function BoothDetailsModal({ booth, floorName, canEdit, onEdit, onDelete, onClose }) {
   return (
     <div className="floor-modal-backdrop" role="presentation" onMouseDown={onClose}>
       <div className="floor-modal" role="dialog" aria-modal="true" aria-labelledby="booth-details-title" onMouseDown={event => event.stopPropagation()}>
@@ -689,7 +677,6 @@ function BoothDetailsModal({ booth, floorName, canEdit, onEdit, onDelete, onAssi
           <label>Exhibitor<input value={booth.exhibitor || 'Not assigned'} readOnly /></label>
         </div>
         <div className="floor-modal-actions">
-          {canEdit && onAssign && <button type="button" className="btn btn-dark" onClick={onAssign}>Assign booth</button>}
           {canEdit && <button type="button" className="btn btn-light" onClick={onEdit}>Edit booth</button>}
           {canEdit && <button type="button" className="btn btn-outline-dark" onClick={onDelete}>Remove booth</button>}
           <button type="button" className="btn btn-dark" onClick={onClose}>Close</button>
@@ -744,12 +731,7 @@ function BoothModal({ floorName, booth, onClose, onSubmit }) {
           <label>Booth number<input name="number" required maxLength="12" defaultValue={booth?.number || ''} placeholder="e.g. A06" /></label>
           <label>Booth size<input name="size" required maxLength="30" defaultValue={booth?.size || ''} placeholder="e.g. 3m × 3m" /></label>
           <label>Booth price (USD)<input name="price" type="number" min="0" step="1" required defaultValue={booth?.price || ''} placeholder="1200" /></label>
-          <label>Reservation status
-            <select name="status" defaultValue={booth?.status || 'Available'}>
-              {boothStatuses.map(status => <option key={status}>{status}</option>)}
-            </select>
-          </label>
-          <label className="full">Exhibitor <span className="optional-label">Required for reserved or booked booths</span><input name="exhibitor" maxLength="100" defaultValue={booth?.exhibitor || ''} placeholder="Company name" /></label>
+          <label className="full">Notes <span className="optional-label">Optional</span><textarea name="notes" rows="3" defaultValue={booth?.notes || ''} placeholder="Additional booth information" /></label>
         </div>
         <div className="floor-modal-actions">
           <button type="button" className="btn btn-light" onClick={onClose}>Cancel</button>

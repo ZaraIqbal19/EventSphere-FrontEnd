@@ -16,9 +16,8 @@ jest.mock('../../api/boothApi', () => ({
     getAll: jest.fn().mockResolvedValue({ data: [] }),
     getForFloor: jest.fn().mockResolvedValue({ data: null }),
     getBoothFromFloor: jest.fn().mockResolvedValue({ data: null }),
-    updateInExpo: jest.fn().mockResolvedValue({ data: { id: 'booth-created' } }),
-    deleteInExpo: jest.fn().mockResolvedValue({ data: { deleted: true } }),
-    assignInExpo: jest.fn().mockResolvedValue({ data: { id: 'booth-created', status: 'Booked' } }),
+    updateBooth: jest.fn().mockResolvedValue({ data: { id: 'booth-created' } }),
+    deleteBooth: jest.fn().mockResolvedValue({ data: { deleted: true } }),
     createInFloor: jest.fn().mockResolvedValue({ data: { id: 'booth-created' } }),
     createMultipleInFloor: jest.fn().mockImplementation((_floorId, booths) => Promise.resolve({
       data: booths.map((booth, index) => ({ ...booth, id: `bulk-${index}` }))
@@ -91,11 +90,62 @@ test('organizer can add a floor and add a booth to it', async () => {
   fireEvent.change(within(boothDialog).getByLabelText('Booth number'), { target: { value: 'T01' } });
   fireEvent.change(within(boothDialog).getByLabelText('Booth size'), { target: { value: '3m × 3m' } });
   fireEvent.change(within(boothDialog).getByLabelText('Booth price (USD)'), { target: { value: '1500' } });
+  fireEvent.change(within(boothDialog).getByLabelText(/Notes/), { target: { value: '  near entrance  ' } });
   fireEvent.click(within(boothDialog).getByRole('button', { name: 'Add Booth' }));
 
   await waitFor(() => expect(screen.getByText('T01')).toBeInTheDocument());
   expect(screen.getByText('$1,500')).toBeInTheDocument();
+  expect(boothApi.createInFloor).toHaveBeenCalledWith('floor-created', expect.objectContaining({
+    number: 'T01',
+    status: 'Available',
+    exhibitor: '',
+    notes: 'near entrance'
+  }));
   expect(notify).toHaveBeenCalledWith('Booth T01 added to Third Floor.');
+});
+
+test('organizer edits booth details through the selected-floor API', async () => {
+  const notify = renderBoothManagement('organizer');
+  boothApi.getBoothFromFloor.mockResolvedValue({
+    data: {
+      id: 'booth-a01',
+      floorId: 'floor-ground',
+      number: 'A01',
+      size: '3m × 3m',
+      price: 1200,
+      status: 'Available',
+      notes: ''
+    }
+  });
+  boothApi.updateBooth.mockResolvedValue({
+    data: {
+      id: 'booth-a01',
+      floorId: 'floor-ground',
+      number: 'A01',
+      size: '3m × 3m',
+      price: 1500,
+      status: 'Available',
+      notes: 'Updated note'
+    }
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'View booth A01' }));
+  const details = await screen.findByRole('dialog', { name: 'Booth A01' });
+  expect(within(details).queryByRole('button', { name: 'Assign booth' })).not.toBeInTheDocument();
+  fireEvent.click(within(details).getByRole('button', { name: 'Edit booth' }));
+
+  const editDialog = screen.getByRole('dialog', { name: 'Edit booth' });
+  fireEvent.change(within(editDialog).getByLabelText('Booth price (USD)'), { target: { value: '1500' } });
+  fireEvent.change(within(editDialog).getByLabelText(/Notes/), { target: { value: ' Updated note ' } });
+  fireEvent.click(within(editDialog).getByRole('button', { name: 'Save changes' }));
+
+  await waitFor(() => expect(boothApi.updateBooth).toHaveBeenCalledWith('floor-ground', 'booth-a01', {
+    number: 'A01',
+    size: '3m × 3m',
+    price: 1500,
+    notes: 'Updated note'
+  }));
+  expect(notify).toHaveBeenCalledWith('Booth A01 updated successfully.');
 });
 
 test('organizer can add multiple sequential booths and duplicate numbers are blocked', async () => {
