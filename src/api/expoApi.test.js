@@ -23,6 +23,7 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   localStorage.removeItem('eventsphere_token');
+  localStorage.removeItem('eventsphere_user');
 });
 
 test('loads all, draft, and published expos from their organizer endpoints', async () => {
@@ -100,4 +101,91 @@ test('uses organizer detail, create, publish, update, and delete endpoints', asy
     status: 'completed'
   });
   expect(deletion.data.archived).toBe(false);
+});
+
+test('loads attendee expos from the attendee list endpoint', async () => {
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
+    Expos: [{ ...expo, status: 'published' }]
+  }));
+
+  const result = await expoApi.list();
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/attendee/expos',
+    expect.objectContaining({ method: 'GET' })
+  );
+  expect(result.data[0]).toMatchObject({
+    id: 'expo-1',
+    title: 'Technology Expo',
+    status: 'Published',
+    date: '2027-03-15'
+  });
+});
+
+test('loads upcoming attendee expos from their dedicated endpoint', async () => {
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
+    UpcomingExpos: [{ ...expo, status: 'published' }]
+  }));
+
+  const result = await expoApi.listUpcoming();
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/attendee/upcoming-expos',
+    expect.objectContaining({ method: 'GET' })
+  );
+  expect(result.data[0]).toMatchObject({
+    id: 'expo-1',
+    title: 'Technology Expo',
+    status: 'Published'
+  });
+});
+
+test('loads attendee expo details from the expo-id endpoint', async () => {
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
+    Expo: { ...expo, status: 'published' },
+    Registered: true
+  }));
+
+  const result = await expoApi.get('expo-1');
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/attendee/expos/expo-1',
+    expect.objectContaining({ method: 'GET' })
+  );
+  expect(result.data).toMatchObject({
+    id: 'expo-1',
+    status: 'Published',
+    registered: true
+  });
+});
+
+test('preserves the attendee API expo ID and fetches details for an uppercase attendee role', async () => {
+  const expoId = '65f0123456789abcdef01234';
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'Attendee' }));
+  const fetchMock = jest.spyOn(global, 'fetch')
+    .mockResolvedValueOnce(response({
+      Expos: [{
+        ExpoID: expoId,
+        title: 'Technology Expo',
+        startDate: expo.startDate,
+        endDate: expo.endDate,
+        status: 'published'
+      }]
+    }))
+    .mockResolvedValueOnce(response({
+      Expo: { ...expo, _id: expoId, status: 'published' },
+      Registered: false
+    }));
+
+  const listing = await expoApi.list();
+  const details = await expoApi.get(listing.data[0].id);
+
+  expect(listing.data[0].id).toBe(expoId);
+  expect(fetchMock.mock.calls[1][0]).toBe(
+    `https://event-sphere-backend-mauve.vercel.app/attendee/expos/${expoId}`
+  );
+  expect(details.data.id).toBe(expoId);
 });

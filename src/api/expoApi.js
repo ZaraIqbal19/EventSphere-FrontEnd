@@ -101,26 +101,55 @@ const archiveManaged = async id => {
 const publishManaged = id => authRequest('PUT', `${BASE}/publish-expo/${id}/`);
 
 const isAttendee = () =>
-  JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role === 'attendee';
+  JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role?.toLowerCase() === 'attendee';
 
-const fromAttendee = e => toExpo(e, { id: e.id });
+const fromAttendee = expo => {
+  const id = expo?._id ?? expo?.id ?? expo?.expoId ?? expo?.ExpoId ?? expo?.ExpoID ?? expo?.expoID;
+  if (id == null || !String(id).trim()) {
+    throw new Error('The attendee expo response did not contain a valid expo ID.');
+  }
+  return toExpo(expo, { id: String(id).trim() });
+};
+
+const listAttendeeExpos = async endpoint => {
+  const { data: response } = await authRequest('GET', endpoint);
+  const data = response?.data || response;
+  const expos = Array.isArray(data)
+    ? data
+    : data?.Expos || data?.expos || data?.UpcomingExpos || data?.upcomingExpos;
+  if (!Array.isArray(expos)) {
+    throw new Error('The attendee expos response did not contain an expo list.');
+  }
+  return { data: expos.map(fromAttendee) };
+};
 
 const listEvents = async () => {
-   if (JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role === 'organizer') return listManaged();
-  const { data } = await authRequest('GET', '/attendee/expos?limit=50');
-  return { data: data.Expos.map(fromAttendee) };
+  const role = JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role?.toLowerCase();
+  if (role === 'organizer') return listManaged();
+  return listAttendeeExpos('/attendee/expos');
 };
+
+const listUpcomingEvents = () => listAttendeeExpos('/attendee/upcoming-expos');
 
 const getEvent = async id => {
   if (!isAttendee()) return mockApi.request('get', 'expos', null, id);
-  const { data } = await authRequest('GET', `/attendee/expos/${id}`);
-  return { data: { ...fromAttendee(data.Expo), registered: data.Registered } };
+  if (id == null || !String(id).trim()) throw new Error('A valid expo ID is required.');
+  const { data } = await authRequest('GET', `/attendee/expos/${encodeURIComponent(id)}`);
+  const response = data?.data || data;
+  const expo = response?.Expo || response?.expo || response;
+  return {
+    data: {
+      ...fromAttendee(expo),
+      registered: response?.Registered ?? response?.registered
+    }
+  };
 };
 
 
 export const expoApi = {
   ...createService('expos'),
     list: listEvents,
+  listUpcoming: listUpcomingEvents,
   get: getEvent, // public/exhibitor screens are still on mock data
     register: id => authRequest('POST', `/attendee/expos/${id}/register`),
   unregister: id => authRequest('DELETE', `/attendee/expos/${id}/register`),
