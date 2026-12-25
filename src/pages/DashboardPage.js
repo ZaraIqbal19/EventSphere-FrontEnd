@@ -1135,73 +1135,124 @@ const toDirectoryExhibitor = (item, fallback = {}) => {
 };
 
 function ExhibitorDirectory({ notify }) {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const segments = pathname.split('/').filter(Boolean);
+  const expoSegment = segments.indexOf('expo');
+  const exhibitorSegment = segments.indexOf('exhibitor');
+  const expoId = expoSegment >= 0 ? decodeURIComponent(segments[expoSegment + 1] || '') : '';
+  const exhibitorId = exhibitorSegment >= 0 ? decodeURIComponent(segments[exhibitorSegment + 1] || '') : '';
+
+  if (!expoId) return <AttendeeExposForExhibitors />;
+  if (!exhibitorId) {
+    return (
+      <AttendeeExpoExhibitors
+        expoId={expoId}
+        notify={notify}
+        openProfile={id => navigate(`/attendee/directory/expo/${encodeURIComponent(expoId)}/exhibitor/${encodeURIComponent(id)}`)}
+        goBack={() => navigate('/attendee/directory')}
+      />
+    );
+  }
+  return (
+    <AttendeeExhibitorProfile
+      exhibitorId={exhibitorId}
+      goBack={() => navigate(`/attendee/directory/expo/${encodeURIComponent(expoId)}`)}
+    />
+  );
+}
+
+function AttendeeExposForExhibitors() {
   const [expos, setExpos] = useState([]);
-  const [selectedExpoId, setSelectedExpoId] = useState('');
-  const [exposLoading, setExposLoading] = useState(true);
-  const [expoError, setExpoError] = useState('');
-  const [items, setItems] = useState([]);
-  const [itemsLoading, setItemsLoading] = useState(false);
-  const [itemsError, setItemsError] = useState('');
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('All');
-  const [selectedExhibitor, setSelectedExhibitor] = useState(null);
-  const [profileLoading, setProfileLoading] = useState(false);
-  const [profileError, setProfileError] = useState('');
-  const [boothDetails, setBoothDetails] = useState(null);
-  const [boothLoading, setBoothLoading] = useState(false);
-  const [boothError, setBoothError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const navigate = useNavigate();
 
   useEffect(() => {
     let active = true;
-    setExposLoading(true);
-    setExpoError('');
     expoApi.list()
       .then(response => {
         if (!Array.isArray(response.data)) throw new Error('The attendee expos response did not contain an expo list.');
-        if (active) {
-          setExpos(response.data);
-          setSelectedExpoId(current => current || response.data[0]?.id || '');
-        }
+        if (active) setExpos(response.data);
       })
-      .catch(error => {
-        if (active) setExpoError(error.message || 'Expos could not be loaded.');
+      .catch(loadError => {
+        if (active) setError(loadError.message || 'Expos could not be loaded.');
       })
       .finally(() => {
-        if (active) setExposLoading(false);
+        if (active) setLoading(false);
       });
     return () => { active = false; };
   }, []);
 
+  return (
+    <>
+      <PageHeading eyebrow="Marketplace" title="View exhibitors participating in an expo" />
+      {loading && <p role="status">Loading expos…</p>}
+      {!loading && error && <p role="alert">{error}</p>}
+      {!loading && !error && expos.length === 0 && (
+        <div className="empty-state"><h3>No expos available</h3><p>Published expos will appear here.</p></div>
+      )}
+      {!loading && !error && expos.length > 0 && (
+        <div className="event-grid dashboard-events">
+          {expos.map((expo, index) => (
+            <article className="event-card" key={expo.id}>
+              <div className="event-cover" style={{ background: ['#bfe6ef', '#ded8fa', '#f3dbc4'][index % 3] }}>
+                <span className="event-label">{expo.theme}</span>
+                <div className="event-art"><span /><span /><span /></div>
+              </div>
+              <div className="event-body">
+                <small>{expo.date}</small>
+                <h3>{expo.title}</h3>
+                <p><FiMapPin /> {expo.location || 'Location to be announced'}</p>
+                <button
+                  type="button"
+                  className="btn btn-dark w-100"
+                  onClick={() => navigate(`/attendee/directory/expo/${encodeURIComponent(expo.id)}`)}
+                >
+                  View exhibitors
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function AttendeeExpoExhibitors({ expoId, notify, openProfile, goBack }) {
+  const [expo, setExpo] = useState(null);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('All');
+
   useEffect(() => {
     let active = true;
-    setSelectedExhibitor(null);
-    setBoothDetails(null);
-    setItemsError('');
-    if (!selectedExpoId) {
-      setItems([]);
-      setItemsLoading(false);
-      return () => { active = false; };
-    }
-
-    setItemsLoading(true);
-    attendeeApi.getExpoExhibitors(selectedExpoId)
-      .then(response => {
+    setLoading(true);
+    setError('');
+    Promise.all([expoApi.get(expoId), attendeeApi.getExpoExhibitors(expoId)])
+      .then(([expoResponse, exhibitorResponse]) => {
         const exhibitors = getAttendeeResponseList(
-          response,
+          exhibitorResponse,
           ['Exhibitors', 'exhibitors', 'ExpoExhibitors', 'expoExhibitors'],
           'The expo exhibitors response did not contain an exhibitor list.'
         );
         const normalized = exhibitors.map(item => toDirectoryExhibitor(item));
-        if (active) setItems(normalized);
+        if (active) {
+          setExpo(expoResponse.data);
+          setItems(normalized);
+        }
       })
-      .catch(error => {
-        if (active) setItemsError(error.message || 'Exhibitors could not be loaded.');
+      .catch(loadError => {
+        if (active) setError(loadError.message || 'Expo exhibitors could not be loaded.');
       })
       .finally(() => {
-        if (active) setItemsLoading(false);
+        if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [selectedExpoId]);
+  }, [expoId]);
 
   const categories = [...new Set(items.map(item => item.category).filter(Boolean))];
   const filtered = items.filter(item => (
@@ -1209,42 +1260,96 @@ function ExhibitorDirectory({ notify }) {
     && `${item.company} ${item.products}`.toLowerCase().includes(query.trim().toLowerCase())
   ));
 
-  const openProfile = async exhibitor => {
-    setSelectedExhibitor(exhibitor);
-    setProfileLoading(true);
-    setProfileError('');
-    setBoothDetails(null);
-    setBoothError('');
-    try {
-      const response = await attendeeApi.getExhibitorProfile(exhibitor.id);
-      const data = unwrapAttendeeResponse(response);
-      const profile = data?.ExhibitorProfile || data?.exhibitorProfile || data?.Exhibitor || data?.exhibitor || data?.Profile || data?.profile || data;
-      if (!profile || typeof profile !== 'object') throw new Error('The exhibitor profile response was invalid.');
-      setSelectedExhibitor(toDirectoryExhibitor(profile, exhibitor));
-    } catch (error) {
-      setProfileError(error.message || 'Exhibitor profile could not be loaded.');
-    } finally {
-      setProfileLoading(false);
-    }
-  };
+  return (
+    <>
+      <button type="button" className="btn btn-outline-dark" onClick={goBack}>Back to expos</button>
+      <PageHeading eyebrow="Expo exhibitors" title={expo ? `Exhibitors in ${expo.title}` : 'Expo exhibitors'} />
+      {loading && <p role="status">Loading exhibitors…</p>}
+      {!loading && error && <p role="alert">{error}</p>}
+      {!loading && !error && items.length === 0 && (
+        <div className="empty-state"><h3>No exhibitors listed</h3><p>There are no participating exhibitors for this expo yet.</p></div>
+      )}
+      {!loading && !error && items.length > 0 && (
+        <>
+          <div className="directory-toolbar panel">
+            <div className="table-search"><FiSearch /><input aria-label="Search company or products" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search company or products" /></div>
+            <label>
+              <span className="sr-only">Filter exhibitors by category</span>
+              <select aria-label="Filter exhibitors by category" value={category} onChange={event => setCategory(event.target.value)}>
+                <option>All</option>
+                {categories.map(value => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+          </div>
+          {filtered.length === 0
+            ? <div className="empty-state"><h3>No matching exhibitors</h3><p>Try changing your search or category filter.</p></div>
+            : <div className="exhibitor-directory">
+              {filtered.map(item => (
+                <article className="panel" key={item.id}>
+                  <div className="company-logo">{item.company.slice(0, 2).toUpperCase()}</div>
+                  <span className="directory-category">{item.category}</span>
+                  <h3>{item.company}</h3>
+                  <p>{item.description}</p>
+                  <small><FiMap /> Booth {item.booth || 'TBA'}</small>
+                  <div>
+                    <button className="btn btn-outline-dark" type="button" onClick={() => openProfile(item.id)}>View public profile</button>
+                    {item.email && <a className="btn btn-outline-dark" href={`mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent(`EventSphere inquiry for ${item.company}`)}`}><FiSend /> Contact</a>}
+                    <button className="btn btn-dark" type="button" onClick={() => notify(`Live chat is not connected for ${item.company}. Use Contact to send an email instead.`)}><FiMessageCircle /> Chat</button>
+                  </div>
+                </article>
+              ))}
+            </div>}
+        </>
+      )}
+    </>
+  );
+}
 
-  const loadBoothDetails = async () => {
-    const boothId = getAttendeeBoothId(selectedExhibitor);
+function AttendeeExhibitorProfile({ exhibitorId, goBack }) {
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [booth, setBooth] = useState(null);
+  const [boothLoading, setBoothLoading] = useState(false);
+  const [boothError, setBoothError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    attendeeApi.getExhibitorProfile(exhibitorId)
+      .then(response => {
+        const data = unwrapAttendeeResponse(response);
+        const exhibitor = data?.ExhibitorProfile || data?.exhibitorProfile || data?.Exhibitor || data?.exhibitor || data?.Profile || data?.profile || data;
+        if (!exhibitor || typeof exhibitor !== 'object') throw new Error('The exhibitor profile response was invalid.');
+        if (active) setProfile(toDirectoryExhibitor(exhibitor, { id: exhibitorId }));
+      })
+      .catch(loadError => {
+        if (active) setError(loadError.message || 'Exhibitor profile could not be loaded.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [exhibitorId]);
+
+  const loadBooth = async () => {
+    const boothId = getAttendeeBoothId(profile);
     if (!boothId) {
       setBoothError('No booth is assigned to this exhibitor.');
       return;
     }
     setBoothLoading(true);
     setBoothError('');
-    setBoothDetails(null);
+    setBooth(null);
     try {
       const response = await attendeeApi.getBoothDetails(boothId);
       const data = unwrapAttendeeResponse(response);
-      const booth = data?.Booth || data?.booth || data;
-      if (!booth || typeof booth !== 'object') throw new Error('The booth details response was invalid.');
-      setBoothDetails(booth);
-    } catch (error) {
-      setBoothError(error.message || 'Booth details could not be loaded.');
+      const details = data?.Booth || data?.booth || data?.BoothDetails || data?.boothDetails || data;
+      if (!details || typeof details !== 'object') throw new Error('The booth details response was invalid.');
+      setBooth(details);
+    } catch (loadError) {
+      setBoothError(loadError.message || 'Booth details could not be loaded.');
     } finally {
       setBoothLoading(false);
     }
@@ -1252,94 +1357,39 @@ function ExhibitorDirectory({ notify }) {
 
   return (
     <>
-      <PageHeading eyebrow="Marketplace" title="Exhibitor directory" />
-      {expoError && <p role="alert">{expoError}</p>}
-      {!expoError && (
-        <div className="directory-toolbar panel">
-          <label>
-            <span className="sr-only">Select expo for exhibitor directory</span>
-            <select
-              aria-label="Select expo for exhibitor directory"
-              value={selectedExpoId}
-              onChange={event => setSelectedExpoId(event.target.value)}
-              disabled={exposLoading || expos.length === 0}
-            >
-              {expos.length === 0 && <option value="">No expos available</option>}
-              {expos.map(expo => <option key={expo.id} value={expo.id}>{expo.title}</option>)}
-            </select>
-          </label>
-          <div className="table-search"><FiSearch /><input aria-label="Search company or products" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search company or products" /></div>
-          <label>
-            <span className="sr-only">Filter exhibitors by category</span>
-            <select aria-label="Filter exhibitors by category" value={category} onChange={event => setCategory(event.target.value)}>
-              <option>All</option>
-              {categories.map(value => <option key={value}>{value}</option>)}
-            </select>
-          </label>
-        </div>
-      )}
-      {exposLoading || itemsLoading
-        ? <p role="status">Loading exhibitors…</p>
-        : itemsError
-          ? <p role="alert">{itemsError}</p>
-          : expos.length > 0 && (
-            filtered.length === 0
-              ? <div className="empty-state"><h3>No exhibitors found</h3><p>Try another expo or change your filters.</p></div>
-              : <div className="exhibitor-directory">
-                {filtered.map(item => (
-                  <article className="panel" key={item.id}>
-                    <div className="company-logo">{item.company.slice(0, 2).toUpperCase()}</div>
-                    <span className="directory-category">{item.category}</span>
-                    <h3>{item.company}</h3>
-                    <p>{item.description}</p>
-                    <small><FiMap /> Booth {item.booth || 'TBA'}</small>
-                    <div>
-                      <button className="btn btn-outline-dark" type="button" onClick={() => openProfile(item)}>View profile</button>
-                      {item.email && <a className="btn btn-outline-dark" href={`mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent(`EventSphere inquiry for ${item.company}`)}`}><FiSend /> Contact</a>}
-                      <button className="btn btn-dark" type="button" onClick={() => notify(`Live chat is not connected for ${item.company}. Use Contact to send an email instead.`)}><FiMessageCircle /> Chat</button>
-                    </div>
-                  </article>
-                ))}
-              </div>
+      <button type="button" className="btn btn-outline-dark" onClick={goBack}>Back to exhibitors</button>
+      <PageHeading eyebrow="Public exhibitor profile" title={profile?.company || 'Exhibitor profile'} />
+      {loading && <p role="status">Loading exhibitor profile…</p>}
+      {!loading && error && <p role="alert">{error}</p>}
+      {!loading && !error && profile && (
+        <section className="panel" aria-label={`${profile.company} profile`}>
+          <div className="company-logo">{profile.company.slice(0, 2).toUpperCase()}</div>
+          <span className="directory-category">{profile.category}</span>
+          <h2>{profile.company}</h2>
+          <p>{profile.description}</p>
+          <dl className="registration-facts">
+            <div><dt>Products and services</dt><dd>{profile.products || 'Not listed'}</dd></div>
+            <div><dt>Contact email</dt><dd>{profile.email || 'Not available'}</dd></div>
+            <div><dt>Booth</dt><dd>{profile.booth || 'Not assigned'}</dd></div>
+          </dl>
+          {profile.email && <a className="btn btn-outline-dark" href={`mailto:${encodeURIComponent(profile.email)}?subject=${encodeURIComponent(`EventSphere inquiry for ${profile.company}`)}`}><FiSend /> Contact exhibitor</a>}
+          {getAttendeeBoothId(profile) && (
+            <button type="button" className="btn btn-dark" onClick={loadBooth} disabled={boothLoading}>
+              {boothLoading ? 'Loading booth details…' : 'View booth details'}
+            </button>
           )}
-      {selectedExhibitor && (
-        <div className="dialog-backdrop" onMouseDown={() => setSelectedExhibitor(null)}>
-          <section className="form-dialog compact" role="dialog" aria-modal="true" aria-labelledby="attendee-exhibitor-profile-title" onMouseDown={event => event.stopPropagation()}>
-            <div className="dialog-title">
-              <h3 id="attendee-exhibitor-profile-title">{selectedExhibitor.company}</h3>
-              <button type="button" aria-label="Close exhibitor profile" onClick={() => setSelectedExhibitor(null)}>×</button>
-            </div>
-            {profileLoading && <p role="status">Loading exhibitor profile…</p>}
-            {profileError && <p role="alert">{profileError}</p>}
-            {!profileLoading && !profileError && (
-              <>
-                <p>{selectedExhibitor.description}</p>
-                <dl className="registration-facts">
-                  <div><dt>Category</dt><dd>{selectedExhibitor.category}</dd></div>
-                  <div><dt>Products</dt><dd>{selectedExhibitor.products || 'Not listed'}</dd></div>
-                  <div><dt>Email</dt><dd>{selectedExhibitor.email || 'Not recorded'}</dd></div>
-                  <div><dt>Booth</dt><dd>{selectedExhibitor.booth || 'Not assigned'}</dd></div>
-                </dl>
-                {getAttendeeBoothId(selectedExhibitor) && (
-                  <button className="btn btn-outline-dark" type="button" onClick={loadBoothDetails} disabled={boothLoading}>
-                    {boothLoading ? 'Loading booth…' : 'View booth details'}
-                  </button>
-                )}
-                {boothError && <p role="alert">{boothError}</p>}
-                {boothDetails && (
-                  <section aria-label="Booth details">
-                    <h4>Booth details</h4>
-                    <dl className="registration-facts">
-                      <div><dt>Booth</dt><dd>{boothDetails.boothNumber || boothDetails.BoothNumber || boothDetails.name || boothDetails.Name || 'Not specified'}</dd></div>
-                      <div><dt>Location</dt><dd>{boothDetails.location || boothDetails.Location || 'Not specified'}</dd></div>
-                      <div><dt>Description</dt><dd>{boothDetails.description || boothDetails.Description || 'Not available'}</dd></div>
-                    </dl>
-                  </section>
-                )}
-              </>
-            )}
-          </section>
-        </div>
+          {boothError && <p role="alert">{boothError}</p>}
+          {booth && (
+            <section aria-label="Booth details">
+              <h3>Booth details</h3>
+              <dl className="registration-facts">
+                <div><dt>Booth number</dt><dd>{booth.boothNumber || booth.BoothNumber || booth.name || booth.Name || 'Not specified'}</dd></div>
+                <div><dt>Location</dt><dd>{booth.location || booth.Location || 'Not specified'}</dd></div>
+                <div><dt>Description</dt><dd>{booth.description || booth.Description || 'Not available'}</dd></div>
+              </dl>
+            </section>
+          )}
+        </section>
       )}
     </>
   );

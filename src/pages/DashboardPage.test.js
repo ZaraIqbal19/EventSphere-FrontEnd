@@ -24,6 +24,7 @@ jest.mock('../api/notificationApi', () => ({
 jest.mock('../api/expoApi', () => ({
   expoApi: {
     list: jest.fn(),
+    get: jest.fn(),
     listManaged: jest.fn(),
     listDraft: jest.fn(),
     listPublishedManaged: jest.fn(),
@@ -170,6 +171,7 @@ test('loads expo exhibitors, opens their profiles, and loads their booth details
     isAuthenticated: true
   });
   expoApi.list.mockResolvedValue({ data: [{ id: 'expo-1', title: 'Technology Expo' }] });
+  expoApi.get.mockResolvedValue({ data: { id: 'expo-1', title: 'Technology Expo' } });
   const getExpoExhibitors = jest.spyOn(attendeeApi, 'getExpoExhibitors').mockResolvedValue({
     data: { Exhibitors: [{ _id: 'exhibitor-1', companyName: 'Northstar Events', boothId: 'booth-1' }] }
   });
@@ -189,10 +191,12 @@ test('loads expo exhibitors, opens their profiles, and loads their booth details
     </MemoryRouter>
   );
 
-  expect(await screen.findByRole('heading', { name: 'Northstar Events' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'View exhibitors participating in an expo' })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: 'View exhibitors' }));
+  expect(await screen.findByRole('heading', { name: 'Exhibitors in Technology Expo' })).toBeInTheDocument();
   expect(getExpoExhibitors).toHaveBeenCalledWith('expo-1');
-  fireEvent.click(screen.getByRole('button', { name: 'View profile' }));
-  expect(await screen.findByRole('dialog', { name: 'Northstar Events' })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: 'View public profile' }));
+  expect(await screen.findByRole('heading', { name: 'Northstar Events', level: 1 })).toBeInTheDocument();
   expect(await screen.findByText('Event production')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'View booth details' }));
   expect(await screen.findByText('A12')).toBeInTheDocument();
