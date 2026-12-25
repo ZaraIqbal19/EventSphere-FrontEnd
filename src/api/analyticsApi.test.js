@@ -27,7 +27,13 @@ test('loads the organizer dashboard from the authenticated backend endpoint', as
 
 test('loads organizer dashboard summary from the authenticated summary endpoint', async () => {
   localStorage.setItem('eventsphere_token', 'organizer-token');
-  const summary = { totalEvents: 3, totalRegistrations: 120 };
+  const summary = {
+    Expos: { draft: 1, published: 2, completed: 0, cancelled: 0 },
+    PendingExhibitorRequests: 3,
+    ActiveExhibitors: 4,
+    Booths: { total: 10, assigned: 6, available: 4 },
+    UpcomingSessions: 5
+  };
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
     ok: true,
     json: async () => summary
