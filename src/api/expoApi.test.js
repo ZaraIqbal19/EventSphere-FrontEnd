@@ -162,6 +162,25 @@ test('loads attendee expo details from the expo-id endpoint', async () => {
   });
 });
 
+test('registers an attendee for an expo through the authenticated registration endpoint', async () => {
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
+  localStorage.setItem('eventsphere_token', 'attendee-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
+    Message: 'Registered successfully'
+  }));
+  const expoId = '65f0123456789abcdef01234';
+
+  await expoApi.register(expoId);
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    `https://event-sphere-backend-mauve.vercel.app/attendee/register-expo/${expoId}`,
+    expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({ Authorization: 'Bearer attendee-token' })
+    })
+  );
+});
+
 test('preserves the attendee API expo ID and fetches details for an uppercase attendee role', async () => {
   const expoId = '65f0123456789abcdef01234';
   localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'Attendee' }));

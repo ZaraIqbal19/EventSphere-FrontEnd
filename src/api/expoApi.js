@@ -151,7 +151,7 @@ export const expoApi = {
     list: listEvents,
   listUpcoming: listUpcomingEvents,
   get: getEvent, // public/exhibitor screens are still on mock data
-    register: id => authRequest('POST', `/attendee/expos/${id}/register`),
+    register: id => authRequest('POST', `/attendee/register-expo/${encodeURIComponent(id)}`),
   unregister: id => authRequest('DELETE', `/attendee/expos/${id}/register`),
   listManaged,
   listDraft,

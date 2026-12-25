@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FiArrowRight, FiCalendar, FiMapPin, FiSearch } from 'react-icons/fi';
-import { authRequest } from '../../api/apiClient';
+import { attendeeApi } from '../../api/attendeeApi';
 import AccountNavigation from '../../components/account/AccountNavigation';
 import PublicFooter from '../../components/common/PublicFooter';
 import PublicNav from '../../components/common/PublicNav';
@@ -26,9 +26,16 @@ export default function AttendeeRegistrationsPage() {
     setLoading(true);
     setError('');
 
-    authRequest('GET', '/attendee/my/registrations')
+    attendeeApi.getMyExpoRegistrations()
       .then(({ data }) => {
-        const list = data.Expos.map(item => ({
+        const responseData = data?.data || data;
+        const expos = Array.isArray(responseData)
+          ? responseData
+          : responseData?.Expos || responseData?.expos;
+        if (!Array.isArray(expos)) {
+          throw new Error('The attendee registrations response did not contain an expo list.');
+        }
+        const list = expos.map(item => ({
           id: item.expoId,
           eventTitle: item.title,
           eventDate: item.startDate?.slice(0, 10),

@@ -44,5 +44,6 @@ export const attendeeApi = {
   uploadProfilePicture: updateProfilePicture,
   updateProfilePicture,
   deleteProfilePicture: () => authRequest('DELETE', PROFILE_PICTURE_DELETE_PATH),
-  getActivitySummary: () => authRequest('GET', '/attendee/activity-summary')
+  getActivitySummary: () => authRequest('GET', '/attendee/activity-summary'),
+  getMyExpoRegistrations: () => authRequest('GET', '/attendee/my-expo-registrations')
 };

@@ -59,3 +59,31 @@ test('loads attendee activity summary from the authenticated API', async () => {
   );
   expect(response.data).toEqual({ registrations: 4, upcomingEvents: 2 });
 });
+
+test('loads the attendee expo registrations from the authenticated API', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const registrations = {
+    Expos: [{
+      expoId: 'expo-123',
+      title: 'Technology Expo',
+      startDate: '2027-03-15T09:00:00.000Z',
+      location: 'Karachi',
+      registeredAt: '2026-12-25T10:00:00.000Z'
+    }]
+  };
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => registrations
+  });
+
+  const response = await attendeeApi.getMyExpoRegistrations();
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/attendee/my-expo-registrations',
+    expect.objectContaining({
+      method: 'GET',
+      headers: { Authorization: 'Bearer live-token' }
+    })
+  );
+  expect(response.data).toEqual(registrations);
+});
