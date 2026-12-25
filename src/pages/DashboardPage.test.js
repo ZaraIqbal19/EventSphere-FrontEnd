@@ -237,3 +237,51 @@ test('opens edit form from the expo list when the backend detail route is missin
   expect(screen.getByLabelText('Event title')).toHaveValue('Existing Expo');
   expect(expoApi.getManaged).toHaveBeenCalledWith('expo-1');
 });
+
+test('Save expo sends edited details through the organizer update API', async () => {
+  const start = new Date();
+  start.setDate(start.getDate() + 1);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  const dateValue = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const item = {
+    id: 'expo-1',
+    title: 'Updateable Expo',
+    theme: 'Technology',
+    location: 'Karachi',
+    description: 'An existing event',
+    date: dateValue(start),
+    endDate: dateValue(end),
+    startTime: '09:00',
+    status: 'PUBLISHED',
+    ticketPrice: 2500,
+    ticketCapacity: 100,
+    vipTicketPrice: 5000,
+    vipTicketCapacity: 20
+  };
+  expoApi.listManaged.mockResolvedValue({ data: [item] });
+  expoApi.getManaged.mockResolvedValue({ data: item });
+  expoApi.updateManaged.mockResolvedValue({ data: { Message: 'Expo updated' } });
+
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer/expos']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Updateable Expo' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Save expo' }));
+
+  await waitFor(() => {
+    expect(expoApi.updateManaged).toHaveBeenCalledWith('expo-1', expect.objectContaining({
+      title: 'Updateable Expo',
+      status: 'Published',
+      currency: 'PKR'
+    }));
+  });
+  expect(expoApi.publishManaged).not.toHaveBeenCalled();
+  expect(await screen.findByText('Expo updated successfully')).toBeInTheDocument();
+});

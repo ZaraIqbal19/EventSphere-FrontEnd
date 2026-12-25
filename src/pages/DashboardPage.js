@@ -39,6 +39,7 @@ const roleConfig = {
 };
 
 const isOrganizer = role => role === 'organizer';
+const isPublishedStatus = status => String(status || '').toLowerCase() === 'published';
 export const getDashboardModule = pathname => {
   const segments = pathname.replace(/\/+$/, '').split('/').filter(Boolean);
   if (segments[0] === 'organizer' && segments[1] === 'dashboard') return 'overview';
@@ -353,6 +354,7 @@ function Expos({ role, notify }) {
   const [query,setQuery]=useState('');
   const [status,setStatus]=useState('All statuses');
   const [editing,setEditing]=useState(null); const [remove,setRemove]=useState(null);
+  const [saving,setSaving]=useState(false);
   const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',ticketPrice:'',ticketCapacity:5000,vipTicketPrice:'',vipTicketCapacity:500};
   const [form,setForm]=useState(empty);
   const today = toDateInputValue(new Date());
@@ -416,7 +418,7 @@ function Expos({ role, notify }) {
     setForm({
       ...empty,
       ...selected,
-      status: selected.status === 'Published' ? 'Published' : 'Planning',
+      status: isPublishedStatus(selected.status) ? 'Published' : 'Planning',
       ticketPrice:selected.ticketPrice ?? tickets.find(ticket=>ticket.id==='general-admission')?.price ?? empty.ticketPrice,
       ticketCapacity:selected.ticketCapacity ?? tickets.find(ticket=>ticket.id==='general-admission')?.capacity ?? empty.ticketCapacity,
       vipTicketPrice:selected.vipTicketPrice ?? tickets.find(ticket=>ticket.id==='vip')?.price ?? empty.vipTicketPrice,
@@ -425,11 +427,13 @@ function Expos({ role, notify }) {
   };
   const save=async event=>{
     event.preventDefault();
+    if (saving) return;
     const validationError = validateExpoForm(form, today, Boolean(editing));
     if (validationError) {
       notify(validationError);
       return;
     }
+    setSaving(true);
     const ticketSettings={
       ticketPrice:Number(form.ticketPrice),
       ticketCapacity:Number(form.ticketCapacity),
@@ -445,7 +449,7 @@ function Expos({ role, notify }) {
       if(editing) {
         const expoUpdates = {...form,...ticketSettings,attendees:editing.attendees||0,exhibitors:editing.exhibitors||0};
         if (isOrganizer(role)) {
-          const shouldPublish = form.status === 'Published' && editing.status !== 'Published';
+          const shouldPublish = form.status === 'Published' && !isPublishedStatus(editing.status);
           await expoApi.updateManaged(editing.id, {
             ...expoUpdates,
             ...(shouldPublish && { status: 'Planning' })
@@ -460,6 +464,8 @@ function Expos({ role, notify }) {
       setEditing(null);await load();notify(editing?'Expo updated successfully':'Expo created successfully');
     } catch (error) {
       notify(error?.message || 'Expo could not be saved.');
+    } finally {
+      setSaving(false);
     }
   };
   const removeItem=async()=>{
@@ -481,9 +487,9 @@ function Expos({ role, notify }) {
     <PageHeading eyebrow="Event portfolio" title={role==='exhibitor'?'My expos':'Event management'} action={isOrganizer(role)&&<button className="btn btn-dark" onClick={()=>open()}><FiPlus /> Create event</button>} />
     {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input aria-label="Search events" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search events" /></div><select aria-label="Filter events by status" value={status} onChange={event=>setStatus(event.target.value)}><option>All statuses</option><option>Published</option><option>Planning</option><option>Completed</option></select></div>
       <div className="table-responsive"><table><thead><tr><th>Event</th><th>Date</th><th>Location</th><th>Status</th><th>Exhibitors</th>{isOrganizer(role)&&<th>Actions</th>}</tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><b>{item.title}</b><small>{item.theme}</small></td><td>{item.date}</td><td>{item.location}</td><td><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></td><td>{item.exhibitors}</td>{isOrganizer(role)&&<td><div className="row-actions">{item.status?.toLowerCase() !== 'published' && <button aria-label={`Publish ${item.title}`} onClick={async()=>{try{await expoApi.publishManaged(item.id);await load();notify('Expo published successfully');}catch(error){notify(error?.message||'Expo could not be published.')}}}><FiCheck/></button>}<button aria-label={`Edit ${item.title}`} onClick={()=>open(item)}><FiEdit2/></button><button aria-label={`Delete ${item.title}`} onClick={()=>setRemove(item)}><FiTrash2/></button></div></td>}</tr>)}</tbody></table>{filtered.length===0&&<div className="empty-table">No events match your filters.</div>}</div></div>}
-    {editing!==null&&<div className="dialog-backdrop" onMouseDown={e=>e.target===e.currentTarget&&setEditing(null)}>
+    {editing!==null&&<div className="dialog-backdrop" onMouseDown={e=>!saving&&e.target===e.currentTarget&&setEditing(null)}>
       <form className="form-dialog" onMouseDown={e=>e.stopPropagation()} onSubmit={save}>
-        <div className="dialog-title"><h3>{editing?'Edit expo':'Create expo'}</h3><button type="button" onClick={()=>setEditing(null)}>×</button></div>
+        <div className="dialog-title"><h3>{editing?'Edit expo':'Create expo'}</h3><button type="button" disabled={saving} onClick={()=>setEditing(null)}>×</button></div>
         <div className="form-grid">
           <label>Event title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
           <label>Theme<input required value={form.theme} onChange={e=>setForm({...form,theme:e.target.value})}/></label>
@@ -498,7 +504,7 @@ function Expos({ role, notify }) {
           <label>VIP capacity<input type="number" min="1" step="1" required value={form.vipTicketCapacity} onChange={e=>setForm({...form,vipTicketCapacity:e.target.value})}/></label>
           <label className="full">Description<textarea required value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
         </div>
-        <div className="dialog-actions"><button type="button" className="btn btn-light" onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark">Save expo</button></div>
+        <div className="dialog-actions"><button type="button" className="btn btn-light" disabled={saving} onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save expo'}</button></div>
       </form>
     </div>}
     <ConfirmDialog open={!!remove} title={isOrganizer(role) ? 'Cancel expo' : 'Delete expo'} message={isOrganizer(role) ? `Cancel "${remove?.title}"? Expos with registrations or applications will be archived instead of permanently deleted.` : `Delete "${remove?.title}"? This action cannot be undone.`} onCancel={()=>setRemove(null)} onConfirm={removeItem}/>
