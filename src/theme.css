@@ -1752,7 +1752,7 @@ body {
   gap: 10px;
 }
 
-.account-reactivation-change-email {
+.account-reactivation-text-button {
   justify-self: start;
   padding: 0;
   color: #51436d;

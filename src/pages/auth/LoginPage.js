@@ -143,6 +143,17 @@ export default function LoginPage() {
               <button className="btn sign-in-button w-100" type="submit" disabled={Boolean(reactivationPendingAction)}>
                 {reactivationPendingAction === 'request' ? 'Sending code…' : 'Send reactivation code'}
               </button>
+              <button
+                className="account-reactivation-text-button"
+                type="button"
+                disabled={Boolean(reactivationPendingAction)}
+                onClick={() => {
+                  setReactivationStep('otp');
+                  setReactivationFeedback(null);
+                }}
+              >
+                Already have a verification code? Enter it
+              </button>
             </form>
           )}
           {reactivationStep === 'otp' && (
@@ -183,7 +194,7 @@ export default function LoginPage() {
                 </button>
               </div>
               <button
-                className="account-reactivation-change-email"
+                className="account-reactivation-text-button"
                 type="button"
                 disabled={Boolean(reactivationPendingAction)}
                 onClick={() => {

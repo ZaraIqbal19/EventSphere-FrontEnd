@@ -85,6 +85,28 @@ test('requests, resends and verifies an account reactivation code from sign-in',
   });
 });
 
+test('allows entering an account reactivation code already received by email', async () => {
+  const verifyReactivationOtp = jest.spyOn(authApi, 'verifyReactivationOtp').mockResolvedValue({
+    data: { message: 'Account reactivated successfully.' }
+  });
+  window.history.replaceState({}, '', '/login');
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Deactivated your account? Reactivate it' }));
+  fireEvent.change(screen.getByLabelText('Email address', { selector: '#reactivation-email' }), {
+    target: { value: 'alex@example.com' }
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Already have a verification code? Enter it' }));
+  fireEvent.change(screen.getByLabelText('Verification code'), { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Account reactivated successfully.');
+  expect(verifyReactivationOtp).toHaveBeenCalledWith({
+    email: 'alex@example.com',
+    otp: '123456'
+  });
+});
+
 test('public navigation opens the exhibitor application for attendees', async () => {
   jest.spyOn(authApi, 'getExhibitorStatus').mockResolvedValue({
     data: { applicationStatus: 'none' }
