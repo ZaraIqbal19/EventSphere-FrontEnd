@@ -3,14 +3,15 @@ const TOKEN_KEY = 'eventsphere_token';
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 
 export const send = async (method, path, body, token) => {
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const res = await fetch(`${process.env.REACT_APP_API_URL}${path}`, {
     method,
     headers: {
-      ...(body && { 'Content-Type': 'application/json' }),
+      ...(body && !isFormData && { 'Content-Type': 'application/json' }),
       ...(token && { Authorization: `Bearer ${token}` })
     },
     credentials: 'include',
-    body: body ? JSON.stringify(body) : undefined
+    body: body ? (isFormData ? body : JSON.stringify(body)) : undefined
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

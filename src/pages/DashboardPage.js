@@ -74,15 +74,23 @@ export const getOrganizerSummaryMetrics = summary => {
 const formatCount = value => value == null ? '—' : Number(value).toLocaleString();
 const toDateInputValue = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-export const validateExpoForm = (form, today, allowPastDates = false) => {
+export const validateExpoForm = (form, today, existingExpo = null) => {
+  const isEditing = Boolean(existingExpo);
   if (![form.title, form.theme, form.location, form.description].every(value => value?.trim())) {
     return 'Complete all required event details.';
   }
   if (!form.date || !form.endDate) return 'Select both event dates.';
-  if (!allowPastDates && form.date < today) return 'Start date cannot be in the past.';
-  if (!allowPastDates && form.endDate < today) return 'End date cannot be in the past.';
+  if (form.date < today && form.date !== existingExpo?.date) return 'Start date cannot be in the past.';
+  if (form.endDate < today && form.endDate !== existingExpo?.endDate) return 'End date cannot be in the past.';
   if (form.endDate < form.date) return 'End date cannot be before the start date.';
-  if (!['Planning', 'Published'].includes(form.status)) return 'Choose Planning or Published status.';
+  const allowedStatuses = isEditing ? ['Planning', 'Published', 'Completed'] : ['Planning', 'Published'];
+  if (!allowedStatuses.includes(form.status)) {
+    return isEditing
+      ? 'Choose Planning, Published, or Completed status.'
+      : 'Choose Planning or Published status.';
+  }
+
+  if (isEditing) return '';
 
   const prices = [form.ticketPrice, form.vipTicketPrice];
   if (prices.some(price => price === '' || !Number.isFinite(Number(price)) || Number(price) < 0)) {
@@ -359,9 +367,7 @@ function Expos({ role, notify }) {
   const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',ticketPrice:'',ticketCapacity:5000,vipTicketPrice:'',vipTicketCapacity:500};
   const [form,setForm]=useState(empty);
   const today = toDateInputValue(new Date());
-  const endDateMin = editing
-    ? form.date
-    : form.date && form.date > today ? form.date : today;
+  const endDateMin = form.date && form.date > today ? form.date : today;
   const load=useCallback(()=>{
     setLoading(true);
     const request = isOrganizer(role)
@@ -416,10 +422,13 @@ function Expos({ role, notify }) {
     }
     setEditing(selected);
     const tickets=Array.isArray(selected.ticketTypes) ? getTicketTypes(selected) : [];
+    const selectedStatus = String(selected.status || '').toLowerCase();
     setForm({
       ...empty,
       ...selected,
-      status: isPublishedStatus(selected.status) ? 'Published' : 'Planning',
+      status: isPublishedStatus(selected.status)
+        ? 'Published'
+        : selectedStatus === 'completed' ? 'Completed' : 'Planning',
       ticketPrice:selected.ticketPrice ?? tickets.find(ticket=>ticket.id==='general-admission')?.price ?? empty.ticketPrice,
       ticketCapacity:selected.ticketCapacity ?? tickets.find(ticket=>ticket.id==='general-admission')?.capacity ?? empty.ticketCapacity,
       vipTicketPrice:selected.vipTicketPrice ?? tickets.find(ticket=>ticket.id==='vip')?.price ?? empty.vipTicketPrice,
@@ -429,7 +438,7 @@ function Expos({ role, notify }) {
   const save=async event=>{
     event.preventDefault();
     if (saving) return;
-    const validationError = validateExpoForm(form, today, Boolean(editing));
+    const validationError = validateExpoForm(form, today, editing || null);
     if (validationError) {
       notify(validationError);
       return;
@@ -452,7 +461,9 @@ function Expos({ role, notify }) {
         if (isOrganizer(role)) {
           const shouldPublish = form.status === 'Published' && !isPublishedStatus(editing.status);
           await expoApi.updateManaged(editing.id, {
-            ...expoUpdates,
+            ...form,
+            attendees:editing.attendees||0,
+            exhibitors:editing.exhibitors||0,
             ...(shouldPublish && { status: 'Planning' })
           });
           if (shouldPublish) await expoApi.publishManaged(editing.id);
@@ -489,20 +500,20 @@ function Expos({ role, notify }) {
     {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input aria-label="Search events" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search events" /></div><select aria-label="Filter events by status" value={status} onChange={event=>setStatus(event.target.value)}><option>All statuses</option><option>Published</option><option>Planning</option><option>Completed</option></select></div>
       <div className="table-responsive"><table><thead><tr><th>Event</th><th>Date</th><th>Location</th><th>Status</th><th>Exhibitors</th>{isOrganizer(role)&&<th>Actions</th>}</tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><b>{item.title}</b><small>{item.theme}</small></td><td>{item.date}</td><td>{item.location}</td><td><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></td><td>{item.exhibitors}</td>{isOrganizer(role)&&<td><div className="row-actions">{item.status?.toLowerCase() !== 'published' && <button aria-label={`Publish ${item.title}`} onClick={async()=>{try{await expoApi.publishManaged(item.id);await load();notify('Expo published successfully');}catch(error){notify(error?.message||'Expo could not be published.')}}}><FiCheck/></button>}<button aria-label={`Edit ${item.title}`} onClick={()=>open(item)}><FiEdit2/></button><button aria-label={`Delete ${item.title}`} onClick={()=>setRemove(item)}><FiTrash2/></button></div></td>}</tr>)}</tbody></table>{filtered.length===0&&<div className="empty-table">No events match your filters.</div>}</div></div>}
     {editing!==null&&<div className="dialog-backdrop" onMouseDown={e=>!saving&&e.target===e.currentTarget&&setEditing(null)}>
-      <form className="form-dialog" onMouseDown={e=>e.stopPropagation()} onSubmit={save}>
+      <form className="form-dialog" noValidate onMouseDown={e=>e.stopPropagation()} onSubmit={save}>
         <div className="dialog-title"><h3>{editing?'Edit expo':'Create expo'}</h3><button type="button" disabled={saving} onClick={()=>setEditing(null)}>×</button></div>
         <div className="form-grid">
           <label>Event title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
           <label>Theme<input required value={form.theme} onChange={e=>setForm({...form,theme:e.target.value})}/></label>
-          <label>Start date<input type="date" required min={editing?undefined:today} value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label>
+          <label>Start date<input type="date" required min={today} value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label>
           <label>End date<input type="date" required min={endDateMin||undefined} value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})}/></label>
           <label>Start time<input type="time" value={form.startTime||''} onChange={e=>setForm({...form,startTime:e.target.value})}/></label>
           <label>Location<input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></label>
-          <label>Status<select required value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="Planning">Planning</option><option value="Published">Published</option></select></label>
-          <label>General admission price (PKR)<input type="number" min="0" step="0.01" required value={form.ticketPrice} onChange={e=>setForm({...form,ticketPrice:e.target.value})}/></label>
-          <label>General admission capacity<input type="number" min="1" step="1" required value={form.ticketCapacity} onChange={e=>setForm({...form,ticketCapacity:e.target.value})}/></label>
-          <label>VIP price (PKR)<input type="number" min="0" step="0.01" required value={form.vipTicketPrice} onChange={e=>setForm({...form,vipTicketPrice:e.target.value})}/></label>
-          <label>VIP capacity<input type="number" min="1" step="1" required value={form.vipTicketCapacity} onChange={e=>setForm({...form,vipTicketCapacity:e.target.value})}/></label>
+          <label>Status<select required value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="Planning">Planning</option><option value="Published">Published</option>{editing&&<option value="Completed">Completed</option>}</select></label>
+          <label>General admission price (PKR)<input type="number" min="0" step="0.01" required={!editing} value={form.ticketPrice} onChange={e=>setForm({...form,ticketPrice:e.target.value})}/></label>
+          <label>General admission capacity<input type="number" min="1" step="1" required={!editing} value={form.ticketCapacity} onChange={e=>setForm({...form,ticketCapacity:e.target.value})}/></label>
+          <label>VIP price (PKR)<input type="number" min="0" step="0.01" required={!editing} value={form.vipTicketPrice} onChange={e=>setForm({...form,vipTicketPrice:e.target.value})}/></label>
+          <label>VIP capacity<input type="number" min="1" step="1" required={!editing} value={form.vipTicketCapacity} onChange={e=>setForm({...form,vipTicketCapacity:e.target.value})}/></label>
           <label className="full">Description<textarea required value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
         </div>
         <div className="dialog-actions"><button type="button" className="btn btn-light" disabled={saving} onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save expo'}</button></div>
@@ -812,25 +823,55 @@ function Profile({user,updateUser,notify}) {
 }
 
 function ExhibitorProfile({user,updateUser,notify}) {
-  const { updateProfile } = useAuth();
-  const [form,setForm]=useState({company:user.company||'Nova Exhibitions',contact:user.name,email:user.email,description:'Enterprise AI and immersive event technology.',products:'AI platforms, Smart kiosks'});
+  const [form,setForm]=useState({company:user.companyName||user.company||'',contact:user.name||'',email:user.email||'',description:user.description||'',products:user.products||''});
   const [logo,setLogo]=useState(user.logo||'');
   const [logoError,setLogoError]=useState('');
   const [readingLogo,setReadingLogo]=useState(false);
   const [savingProfile,setSavingProfile]=useState(false);
   const [profileError,setProfileError]=useState('');
+  const [companyDetailsError,setCompanyDetailsError]=useState('');
   const [changeEmailOpen,setChangeEmailOpen]=useState(false);
   const logoInput=useRef(null);
+  const companyDetailsLoaded=useRef(false);
   useEffect(() => {
+    if (companyDetailsLoaded.current) {
+      setForm(current => ({...current,email:user.email||current.email}));
+      return;
+    }
     setForm({
-      company: user.company || 'Nova Exhibitions',
-      contact: user.name,
-      email: user.email,
-      description: user.description || 'Enterprise AI and immersive event technology.',
-      products: user.products || 'AI platforms, Smart kiosks'
+      company: user.companyName || user.company || '',
+      contact: user.name || '',
+      email: user.email || '',
+      description: user.description || '',
+      products: user.products || ''
     });
     setLogo(user.logo || '');
-  }, [user.company, user.name, user.email, user.description, user.products, user.logo]);
+  }, [user.companyName, user.company, user.name, user.email, user.description, user.products, user.logo]);
+  useEffect(() => {
+    let active = true;
+    exhibitorApi.getCompanyDetails()
+      .then(({data}) => {
+        const details = data?.CompanyDetails || data?.companyDetails || data?.data || data;
+        if (!details || typeof details !== 'object' || Array.isArray(details)) {
+          throw new Error('Company details response did not contain a company profile.');
+        }
+        if (!active) return;
+        companyDetailsLoaded.current = true;
+        setForm(current => ({
+          company: details.companyName || details.CompanyName || details.company || current.company,
+          contact: details.contactPerson || details.ContactPerson || details.name || current.contact,
+          email: details.email || details.Email || current.email,
+          description: details.description || details.Description || current.description,
+          products: details.products || details.Products || current.products
+        }));
+      })
+      .catch(error => {
+        if (active) setCompanyDetailsError(error?.message || 'Company details could not be loaded.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const initials=form.company.trim().slice(0,2).toUpperCase()||'CO';
   const uploadLogo=event=>{
     const file=event.target.files?.[0];
@@ -873,8 +914,15 @@ function ExhibitorProfile({user,updateUser,notify}) {
     setProfileError('');
     setSavingProfile(true);
     try{
-      await updateProfile({
+      await exhibitorApi.updateCompanyDetails({
         company:form.company.trim(),
+        name:form.contact.trim(),
+        description:form.description.trim(),
+        products:form.products.trim()
+      });
+      updateUser({
+        company:form.company.trim(),
+        companyName:form.company.trim(),
         name:form.contact.trim(),
         description:form.description.trim(),
         products:form.products.trim()
@@ -907,6 +955,7 @@ function ExhibitorProfile({user,updateUser,notify}) {
           <label>Products and services<input value={form.products} onChange={e=>setForm({...form,products:e.target.value})}/></label>
           <label className="full">Company description<textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
         </div>
+        {companyDetailsError&&<p role="alert">Company details could not be loaded: {companyDetailsError}</p>}
         {profileError&&<p role="alert">{profileError}</p>}
         <div className="dialog-actions">
           <button className="btn btn-dark" disabled={savingProfile}>{savingProfile?'Saving…':'Save changes'}</button>
