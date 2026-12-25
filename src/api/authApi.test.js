@@ -166,6 +166,70 @@ test('starts an authenticated email-change request through the live auth API', a
   });
 });
 
+test('uses the deployed profile email flow when the new email route is not deployed yet', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch')
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      json: async () => ({ Message: 'Route not found' })
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        Message: 'OTP sent.',
+        EmailVerificationRequired: true,
+        User: {
+          _id: 'user-1',
+          name: 'Alex Carter',
+          email: 'alex@example.com',
+          pendingEmail: 'new@example.com',
+          role: 'Attendee'
+        }
+      })
+    });
+
+  const response = await authApi.changeEmail({ newEmail: 'new@example.com' });
+
+  expect(fetchMock).toHaveBeenNthCalledWith(
+    1,
+    'https://event-sphere-backend-mauve.vercel.app/auth/change-email',
+    expect.objectContaining({
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer live-token'
+      },
+      body: JSON.stringify({ newEmail: 'new@example.com' })
+    })
+  );
+  expect(fetchMock).toHaveBeenNthCalledWith(
+    2,
+    'https://event-sphere-backend-mauve.vercel.app/auth/update-profile',
+    expect.objectContaining({
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer live-token'
+      },
+      body: JSON.stringify({ email: 'new@example.com' })
+    })
+  );
+  expect(response.data).toEqual({
+    message: 'OTP sent.',
+    emailVerificationRequired: true,
+    user: {
+      _id: 'user-1',
+      id: 'user-1',
+      name: 'Alex Carter',
+      email: 'alex@example.com',
+      pendingEmail: 'new@example.com',
+      role: 'attendee'
+    },
+    pendingEmail: 'new@example.com'
+  });
+});
+
 test('updates a profile through the live auth API with the session token', async () => {
   localStorage.setItem('eventsphere_token', 'live-token');
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({

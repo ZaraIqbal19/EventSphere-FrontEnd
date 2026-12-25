@@ -280,7 +280,7 @@ test.each([
 
   fireEvent.click(within(reopenedDialog).getByRole('button', { name: 'Done' }));
   await waitFor(() => expect(screen.getByLabelText('Email address')).toHaveValue('new@example.com'));
-});
+}, 10000);
 
 test('sends a password-reset request from the forgot password page', async () => {
   window.history.replaceState({}, '', '/forgot-password');

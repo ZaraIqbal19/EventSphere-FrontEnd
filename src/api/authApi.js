@@ -36,7 +36,20 @@ const updateProfile = async payload => {
 };
 
 const requestEmailChange = async ({ newEmail }) => {
-  const { data } = await authPost('/auth/change-email', { newEmail });
+  let data;
+  try {
+    ({ data } = await authPost('/auth/change-email', { newEmail }));
+  } catch (error) {
+    if (error?.status !== 404 || error.message !== 'Route not found') throw error;
+    const legacyResponse = await updateProfile({ email: newEmail });
+    return {
+      data: {
+        ...legacyResponse.data,
+        pendingEmail: legacyResponse.data.user?.pendingEmail || newEmail
+      }
+    };
+  }
+
   return {
     data: {
       message: data.Message,
