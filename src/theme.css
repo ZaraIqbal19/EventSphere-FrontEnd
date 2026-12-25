@@ -62,6 +62,38 @@
   border-color: #d3cadf;
 }
 
+.attendee-exhibitor-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 18px clamp(12px, 3vw, 32px) 0;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: #fff;
+}
+
+.attendee-exhibitor-status > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.attendee-exhibitor-status strong {
+  font-size: .82rem;
+}
+
+.attendee-exhibitor-status span {
+  font-size: .86rem;
+}
+
+.attendee-exhibitor-status.has-error {
+  border-color: #efd4d4;
+}
+
 .brand-mark,
 .cta-section {
   background: linear-gradient(110deg, #403550, #172033);
@@ -2227,6 +2259,12 @@ html[data-theme="dark"] .header-exhibitor-cta {
 
 html[data-theme="dark"] .header-exhibitor-cta:hover {
   background: #353044;
+}
+
+html[data-theme="dark"] .attendee-exhibitor-status {
+  border-color: var(--line);
+  color: var(--ink);
+  background: #151e32;
 }
 
 html[data-theme="dark"] .activity-list > div,

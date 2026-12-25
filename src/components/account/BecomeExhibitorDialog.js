@@ -1,15 +1,45 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FiShield } from 'react-icons/fi';
 import { useAuth } from '../../context/AuthContext';
 
-export default function BecomeExhibitorDialog({ onClose }) {
-  const { user, applyExhibitor } = useAuth();
+export default function BecomeExhibitorDialog({ onClose, onStatusChange }) {
+  const { user, applyExhibitor, getExhibitorStatus } = useAuth();
   const [company, setCompany] = useState('');
   const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [applicationStatus, setApplicationStatus] = useState(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [statusError, setStatusError] = useState('');
+  const [statusAttempt, setStatusAttempt] = useState(0);
   const inFlight = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    setStatusLoading(true);
+    setStatusError('');
+    getExhibitorStatus()
+      .then(status => {
+        if (active) {
+          setApplicationStatus(status);
+          onStatusChange?.(status);
+        }
+      })
+      .catch(requestError => {
+        if (active) setStatusError(requestError?.message || 'Unable to check your exhibitor application status.');
+      })
+      .finally(() => {
+        if (active) setStatusLoading(false);
+      });
+    return () => { active = false; };
+  }, [getExhibitorStatus, onStatusChange, statusAttempt]);
+
+  const retryStatusCheck = () => {
+    setStatusError('');
+    setStatusLoading(true);
+    setStatusAttempt(attempt => attempt + 1);
+  };
 
   const submitApplication = async event => {
     event.preventDefault();
@@ -34,6 +64,8 @@ export default function BecomeExhibitorDialog({ onClose }) {
     setError('');
     try {
       const application = await applyExhibitor({ company: companyName });
+      setApplicationStatus('pending');
+      onStatusChange?.('pending');
       setSuccessMessage(application.applicationStatus === 'pending'
         ? 'Your exhibitor application was submitted and is pending organizer approval.'
         : application.message || 'Your exhibitor application was submitted for review.');
@@ -81,37 +113,62 @@ export default function BecomeExhibitorDialog({ onClose }) {
             </div>
           </>
         ) : (
-          <form onSubmit={submitApplication}>
-            <label className="upgrade-company-label" htmlFor="exhibitor-company">
-              Company name
-              <input
-                id="exhibitor-company"
-                autoFocus
-                required
-                minLength={2}
-                maxLength={100}
-                value={company}
-                onChange={event => setCompany(event.target.value)}
-                placeholder="Enter your company name"
-              />
-            </label>
-            <label className="upgrade-consent">
-              <input
-                type="checkbox"
-                required
-                checked={consent}
-                onChange={event => setConsent(event.target.checked)}
-              />
-              <span>I confirm that I’m authorized to represent this company.</span>
-            </label>
-            {error && <p className="form-error" role="alert">{error}</p>}
-            <div className="dialog-actions">
-              <button type="button" className="btn btn-light" disabled={loading} onClick={onClose}>Cancel</button>
-              <button className="btn sign-in-button" disabled={loading || !company.trim() || !consent}>
-                {loading ? 'Submitting…' : 'Submit application'}
-              </button>
-            </div>
-          </form>
+          <>
+            {statusLoading && <p role="status">Checking your exhibitor application status…</p>}
+            {statusError && (
+              <>
+                <p className="form-error" role="alert">{statusError}</p>
+                <div className="dialog-actions">
+                  <button type="button" className="btn btn-outline-dark" onClick={retryStatusCheck}>Retry status check</button>
+                </div>
+              </>
+            )}
+            {!statusLoading && !statusError && applicationStatus === 'pending' && (
+              <p className="exhibitor-approval-notice" role="status">Your exhibitor application is pending organizer approval.</p>
+            )}
+            {!statusLoading && !statusError && applicationStatus === 'none' && (
+              <p className="exhibitor-approval-notice" role="status">No exhibitor application has been submitted yet.</p>
+            )}
+            {!statusLoading && !statusError && applicationStatus === 'approved' && (
+              <p className="exhibitor-approval-notice" role="status">Your exhibitor application has been approved.</p>
+            )}
+            {!statusLoading && !statusError && applicationStatus === 'rejected' && (
+              <p className="exhibitor-approval-notice" role="status">Your previous application was rejected. You can submit a new application.</p>
+            )}
+            {!statusLoading && !statusError && !['pending', 'approved'].includes(applicationStatus) && (
+              <form onSubmit={submitApplication}>
+                <label className="upgrade-company-label" htmlFor="exhibitor-company">
+                  Company name
+                  <input
+                    id="exhibitor-company"
+                    autoFocus
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={company}
+                    onChange={event => setCompany(event.target.value)}
+                    placeholder="Enter your company name"
+                  />
+                </label>
+                <label className="upgrade-consent">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={consent}
+                    onChange={event => setConsent(event.target.checked)}
+                  />
+                  <span>I confirm that I’m authorized to represent this company.</span>
+                </label>
+                {error && <p className="form-error" role="alert">{error}</p>}
+                <div className="dialog-actions">
+                  <button type="button" className="btn btn-light" disabled={loading} onClick={onClose}>Cancel</button>
+                  <button className="btn sign-in-button" disabled={loading || !company.trim() || !consent}>
+                    {loading ? 'Submitting…' : 'Submit application'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </>
         )}
       </section>
     </div>

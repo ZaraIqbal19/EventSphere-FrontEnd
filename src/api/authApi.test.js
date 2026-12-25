@@ -257,6 +257,25 @@ test('submits exhibitor applications to the authenticated live API and refreshes
   });
 });
 
+test('loads the authenticated exhibitor request status from the live auth API', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ Status: 'Pending' })
+  });
+
+  const response = await authApi.getExhibitorStatus();
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/exhibitor-status',
+    expect.objectContaining({
+      method: 'GET',
+      headers: { Authorization: 'Bearer live-token' }
+    })
+  );
+  expect(response.data).toEqual({ applicationStatus: 'pending' });
+});
+
 test('updates a profile through the live auth API with the session token', async () => {
   localStorage.setItem('eventsphere_token', 'live-token');
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({

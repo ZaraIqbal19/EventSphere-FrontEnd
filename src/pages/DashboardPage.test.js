@@ -41,6 +41,7 @@ beforeEach(() => {
     logout: jest.fn(),
     updateUser: jest.fn(),
     applyExhibitor: jest.fn(),
+    getExhibitorStatus: jest.fn().mockResolvedValue('none'),
     isAuthenticated: true
   });
   notificationApi.list.mockResolvedValue({ data: [] });
@@ -128,6 +129,30 @@ test('opens floor management from the organizer sidebar', async () => {
 
   expect(await screen.findByRole('heading', { name: 'Floor management' })).toBeInTheDocument();
   expect(await screen.findByText('Ground Floor')).toBeInTheDocument();
+});
+
+test('shows exhibitor status on the attendee dashboard without opening the application dialog', async () => {
+  const getExhibitorStatus = jest.fn().mockResolvedValue('pending');
+  useAuth.mockReturnValue({
+    user: { role: 'attendee', name: 'Alex Carter', email: 'alex@example.com' },
+    logout: jest.fn(),
+    updateUser: jest.fn(),
+    getExhibitorStatus,
+    isAuthenticated: true
+  });
+
+  render(
+    <MemoryRouter
+      initialEntries={['/attendee/notifications']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  expect(await screen.findByText('Pending organizer approval')).toBeInTheDocument();
+  expect(getExhibitorStatus).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 test('create expo form disables past dates, requires end date after start, and uses PKR statuses', async () => {
