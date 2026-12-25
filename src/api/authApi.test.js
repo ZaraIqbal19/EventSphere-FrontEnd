@@ -276,6 +276,26 @@ test('loads the authenticated exhibitor request status from the live auth API', 
   expect(response.data).toEqual({ applicationStatus: 'pending' });
 });
 
+test('deactivates the authenticated account through the live auth API', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ Message: 'Account deactivated successfully' })
+  });
+
+  const response = await authApi.deactivateAccount();
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/deactivate-account',
+    expect.objectContaining({
+      method: 'PUT',
+      headers: { Authorization: 'Bearer live-token' },
+      body: undefined
+    })
+  );
+  expect(response.data).toEqual({ message: 'Account deactivated successfully' });
+});
+
 test('updates a profile through the live auth API with the session token', async () => {
   localStorage.setItem('eventsphere_token', 'live-token');
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({

@@ -1020,6 +1020,16 @@ html[data-theme="dark"] .contact-form-status {
   border-color: var(--green);
 }
 
+.account-actions {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.account-actions > .panel {
+  padding: 20px;
+}
+
 .account-profile-card,
 .account-booking-card,
 .account-empty {
