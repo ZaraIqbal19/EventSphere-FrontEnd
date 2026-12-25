@@ -50,6 +50,22 @@ test('public navigation lets visitors sign in before applying as exhibitors', as
   expect(window.location.pathname).toBe('/login');
 });
 
+test('reactivates an account from the sign-in page', async () => {
+  const reactivateAccount = jest.spyOn(authApi, 'reactivateAccount').mockResolvedValue({
+    data: { message: 'Account reactivated successfully' }
+  });
+  window.history.replaceState({}, '', '/login');
+  render(<App />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Deactivated your account? Reactivate it' }));
+  const emailInput = screen.getByLabelText('Email address', { selector: '#reactivation-email' });
+  fireEvent.change(emailInput, { target: { value: 'alex@example.com' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Reactivate account' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Account reactivated successfully');
+  expect(reactivateAccount).toHaveBeenCalledWith({ email: 'alex@example.com' });
+});
+
 test('public navigation opens the exhibitor application for attendees', async () => {
   jest.spyOn(authApi, 'getExhibitorStatus').mockResolvedValue({
     data: { applicationStatus: 'none' }

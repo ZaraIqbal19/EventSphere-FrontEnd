@@ -296,6 +296,25 @@ test('deactivates the authenticated account through the live auth API', async ()
   expect(response.data).toEqual({ message: 'Account deactivated successfully' });
 });
 
+test('reactivates an account through the live auth API with its email', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ Message: 'Account reactivated successfully' })
+  });
+
+  const response = await authApi.reactivateAccount({ email: ' alex@example.com ' });
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/reactivate-account',
+    expect.objectContaining({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alex@example.com' })
+    })
+  );
+  expect(response.data).toEqual({ message: 'Account reactivated successfully' });
+});
+
 test('updates a profile through the live auth API with the session token', async () => {
   localStorage.setItem('eventsphere_token', 'live-token');
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({

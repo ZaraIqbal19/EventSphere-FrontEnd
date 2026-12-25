@@ -80,6 +80,19 @@ const getExhibitorStatus = async () => {
   return { data: { applicationStatus } };
 };
 
+const reactivateAccount = async ({ email }) => {
+  if (typeof email !== 'string' || !email.trim()) {
+    throw new Error('Enter the email address for the account you want to reactivate.');
+  }
+
+  const { data } = await post('/auth/reactivate-account', { email: email.trim() });
+  const message = data?.Message || data?.message;
+  if (typeof message !== 'string' || !message.trim()) {
+    throw new Error('The account reactivation response was invalid.');
+  }
+  return { data: { message: message.trim() } };
+};
+
 const deactivateAccount = async () => {
   const { data } = await authRequest('PUT', '/auth/deactivate-account');
   if (typeof data?.Message !== 'string' || !data.Message.trim()) {
@@ -104,5 +117,6 @@ export const authApi = {
   resendEmailChangeOtp: payload => authPost('/auth/resend-email-change-otp', payload),
   applyExhibitor,
   getExhibitorStatus,
+  reactivateAccount,
   deactivateAccount
 };
