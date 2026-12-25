@@ -195,13 +195,19 @@ function NotificationPopover({ notifications, close, markRead }) {
 function Overview({ role, user }) {
   const { theme } = useTheme();
   const [analytics, setAnalytics] = useState(null);
+  const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   useEffect(() => {
     setLoading(true);
     setError('');
     const request = isOrganizer(role)
-      ? analyticsApi.getAdminDashboard().then(response => setAnalytics(response.data))
+      ? Promise.all([analyticsApi.getDashboardSummary(), analyticsApi.getAdminDashboard()])
+        .then(([summaryResponse, dashboardResponse]) => {
+          const summaryData = summaryResponse.data?.data || summaryResponse.data;
+          setSummary(summaryData.summary || summaryData);
+          setAnalytics(dashboardResponse.data);
+        })
       : analyticsApi.getDashboard().then(response => setAnalytics(response.data));
     request
       .catch(requestError => setError(requestError.message || 'Unable to load dashboard data.'))
@@ -209,7 +215,6 @@ function Overview({ role, user }) {
   }, [role]);
   if (loading) return <LoadingRows />;
   if (error) return <p className="events-status events-error" role="alert">{error}</p>;
-  const summary = analytics?.summary || {};
   const cards = isOrganizer(role)
     ? [['Total events', summary.totalEvents ?? '—', 'Across your portfolio', FiCalendar], ['Registrations', summary.totalRegistrations?.toLocaleString?.() ?? '—', 'Across all events', FiGrid], ['Exhibitors', summary.totalExhibitors ?? '—', 'Partner organizations', FiUsers], ['Pending applications', summary.pendingApplications ?? '—', 'Needs review', FiInbox]]
     : role === 'exhibitor'
