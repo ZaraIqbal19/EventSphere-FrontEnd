@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FiEdit2, FiPlus, FiTrash2 } from 'react-icons/fi';
 import { floorApi } from '../../api/floorApi';
 import { useBoothFloorPlan } from '../../context/BoothFloorContext';
+import { useAuth } from '../../context/AuthContext';
 import ConfirmDialog from '../common/ConfirmDialog';
 
 const emptyFloor = { name: '', description: '' };
@@ -10,12 +11,9 @@ const formatDateTime = value => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 };
-const formatOrganizerId = value => {
-  if (typeof value === 'string' || typeof value === 'number') return String(value);
-  return value?.toHexString?.() || value?.$oid || value?._id || value?.id || '—';
-};
 
 export default function FloorManagement({ notify }) {
+  const { user } = useAuth();
   const {
     floors,
     floorLoading,
@@ -133,7 +131,7 @@ export default function FloorManagement({ notify }) {
                   <th>Description</th>
                   <th>Maximum Booths Capacity</th>
                   <th>Currently Allocated Booth Count</th>
-                  <th>Created By (Organizer ID)</th>
+                  <th>Created By</th>
                   <th>Created At</th>
                   <th>Updated At</th>
                   <th>Actions</th>
@@ -147,7 +145,7 @@ export default function FloorManagement({ notify }) {
                       <td>{floor.description || '—'}</td>
                       <td>{floor.maxBooths ?? 30}</td>
                       <td>{floor.boothCount ?? 0}</td>
-                      <td>{formatOrganizerId(floor.createdBy)}</td>
+                      <td>{user?.name || 'Organizer'}</td>
                       <td>{formatDateTime(floor.createdAt)}</td>
                       <td>{formatDateTime(floor.updatedAt)}</td>
                       <td>

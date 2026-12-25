@@ -4,7 +4,7 @@ import { BoothFloorProvider } from '../../context/BoothFloorContext';
 import FloorManagement from './FloorManagement';
 
 jest.mock('../../context/AuthContext', () => ({
-  useAuth: () => ({ user: { role: 'organizer' } })
+  useAuth: () => ({ user: { role: 'organizer', name: 'Test Organizer' } })
 }));
 jest.mock('../../api/floorApi', () => ({
   floorApi: {
@@ -70,7 +70,8 @@ test('creates a floor using only its name and description', async () => {
     description: 'New exhibition area'
   }));
   const floorRow = await screen.findByRole('row', { name: /Upper Hall/ });
-  expect(within(floorRow).getByText('organizer-1')).toBeInTheDocument();
+  expect(within(floorRow).getByText('Test Organizer')).toBeInTheDocument();
+  expect(within(floorRow).queryByText('organizer-1')).not.toBeInTheDocument();
   expect(within(floorRow).getByText(new Date('2026-12-20T08:30:00.000Z').toLocaleString())).toBeInTheDocument();
   expect(within(floorRow).getByText(new Date('2026-12-21T09:45:00.000Z').toLocaleString())).toBeInTheDocument();
   expect(within(floorRow).getByText('30')).toBeInTheDocument();
