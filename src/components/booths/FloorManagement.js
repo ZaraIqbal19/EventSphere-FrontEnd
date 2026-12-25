@@ -1,16 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { FiEdit2, FiPlus, FiTrash2 } from 'react-icons/fi';
-import { expoApi } from '../../api/expoApi';
 import { floorApi } from '../../api/floorApi';
 import { useBoothFloorPlan } from '../../context/BoothFloorContext';
 import ConfirmDialog from '../common/ConfirmDialog';
 
 const emptyFloor = { name: '', description: '' };
+const formatDateTime = value => {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+};
+const formatOrganizerId = value => {
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  return value?.toHexString?.() || value?.$oid || value?._id || value?.id || '—';
+};
 
 export default function FloorManagement({ notify }) {
   const {
     floors,
-    booths,
     floorLoading,
     floorError,
     reloadFloors,
@@ -18,26 +25,12 @@ export default function FloorManagement({ notify }) {
     updateFloor,
     deleteFloor
   } = useBoothFloorPlan();
-  const [expos, setExpos] = useState([]);
-  const [expoError, setExpoError] = useState('');
   const [dialog, setDialog] = useState(null);
   const [form, setForm] = useState(emptyFloor);
   const [loadingFloorId, setLoadingFloorId] = useState('');
   const [saving, setSaving] = useState(false);
   const [floorToDelete, setFloorToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    expoApi.listManaged()
-      .then(response => {
-        if (active) setExpos(response.data);
-      })
-      .catch(error => {
-        if (active) setExpoError(error?.message || 'Expo options could not be loaded.');
-      });
-    return () => { active = false; };
-  }, []);
 
   const openCreate = () => {
     setDialog(false);
@@ -52,9 +45,7 @@ export default function FloorManagement({ notify }) {
       setDialog(details);
       setForm({
         name: details.name || '',
-        number: String(details.number ?? 0),
         description: details.description || '',
-        expoId: details.expoId || '',
         maxBooths: String(details.maxBooths ?? 30)
       });
     } catch (error) {
@@ -68,10 +59,13 @@ export default function FloorManagement({ notify }) {
     event.preventDefault();
     if (saving) return;
     const name = form.name.trim();
-    const number = Number(form.number);
     const maxBooths = Number(form.maxBooths);
     if (name.length < 2 || name.length > 100) {
       notify('Floor name must be between 2 and 100 characters.');
+      return;
+    }
+    if (dialog && (!Number.isInteger(maxBooths) || maxBooths < 1 || maxBooths > 30)) {
+      notify('Maximum booth capacity must be between 1 and 30.');
       return;
     }
 
@@ -82,24 +76,7 @@ export default function FloorManagement({ notify }) {
     };
     try {
       if (dialog) {
-        if (!Number.isInteger(number) || number < 0) {
-          notify('Floor number must be a whole number greater than or equal to zero.');
-          return;
-        }
-        const duplicateNumber = floors.some(floor => (
-          floor.id !== dialog.id
-          && floor.expoId === form.expoId
-          && Number(floor.number) === number
-        ));
-        if (duplicateNumber) {
-          notify('This floor number is already in use for the selected expo.');
-          return;
-        }
-        if (!Number.isInteger(maxBooths) || maxBooths < 1 || maxBooths > 30) {
-          notify('Maximum booth capacity must be between 1 and 30.');
-          return;
-        }
-        await updateFloor(dialog.id, { ...details, number, expoId: form.expoId, maxBooths });
+        await updateFloor(dialog.id, { ...details, maxBooths });
         notify('Floor updated successfully.');
       } else {
         await addFloor(details);
@@ -144,8 +121,6 @@ export default function FloorManagement({ notify }) {
           {floorError} <button type="button" className="btn btn-light" onClick={reloadFloors}>Retry</button>
         </p>
       )}
-      {expoError && <p className="events-status events-error" role="alert">{expoError}</p>}
-
       {floorLoading ? (
         <div className="table-panel panel"><p className="empty-table">Loading floors…</p></div>
       ) : floors.length ? (
@@ -154,26 +129,27 @@ export default function FloorManagement({ notify }) {
             <table>
               <thead>
                 <tr>
-                  <th>Floor</th>
-                  <th>Expo</th>
-                  <th>Booth capacity</th>
+                  <th>Floor Name</th>
                   <th>Description</th>
+                  <th>Maximum Booths Capacity</th>
+                  <th>Currently Allocated Booth Count</th>
+                  <th>Created By (Organizer ID)</th>
+                  <th>Created At</th>
+                  <th>Updated At</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {floors.map(floor => {
-                  const boothCount = Math.max(
-                    Number(floor.boothCount) || 0,
-                    booths.filter(booth => booth.floorId === floor.id).length
-                  );
-                  const expoName = expos.find(expo => expo.id === floor.expoId)?.title || 'Unassigned';
                   return (
                     <tr key={floor.id}>
-                      <td><b>{floor.name}</b><small>Floor {floor.number}</small></td>
-                      <td>{expoName}</td>
-                      <td>{boothCount} / {floor.maxBooths ?? 30}</td>
+                      <td><b>{floor.name}</b></td>
                       <td>{floor.description || '—'}</td>
+                      <td>{floor.maxBooths ?? 30}</td>
+                      <td>{floor.boothCount ?? 0}</td>
+                      <td>{formatOrganizerId(floor.createdBy)}</td>
+                      <td>{formatDateTime(floor.createdAt)}</td>
+                      <td>{formatDateTime(floor.updatedAt)}</td>
                       <td>
                         <div className="row-actions">
                           <button
@@ -250,24 +226,6 @@ export default function FloorManagement({ notify }) {
               {dialog && (
                 <>
                   <label>
-                    Floor number
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      required
-                      value={form.number}
-                      onChange={event => setForm({ ...form, number: event.target.value })}
-                    />
-                  </label>
-                  <label className="full">
-                    Expo <span className="optional-label">Optional</span>
-                    <select value={form.expoId} onChange={event => setForm({ ...form, expoId: event.target.value })}>
-                      <option value="">Unassigned</option>
-                      {expos.map(expo => <option key={expo.id} value={expo.id}>{expo.title}</option>)}
-                    </select>
-                  </label>
-                  <label>
                     Maximum booth capacity
                     <input
                       type="number"
@@ -279,7 +237,6 @@ export default function FloorManagement({ notify }) {
                       onChange={event => setForm({ ...form, maxBooths: event.target.value })}
                     />
                   </label>
-                  <p className="full events-status">Floor number and expo assignment are saved in this browser; the API stores the floor name, description, and booth capacity.</p>
                 </>
               )}
             </div>

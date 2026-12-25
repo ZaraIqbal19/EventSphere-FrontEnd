@@ -1,14 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { expoApi } from '../../api/expoApi';
 import { floorApi } from '../../api/floorApi';
 import { BoothFloorProvider } from '../../context/BoothFloorContext';
 import FloorManagement from './FloorManagement';
 
 jest.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ user: { role: 'organizer' } })
-}));
-jest.mock('../../api/expoApi', () => ({
-  expoApi: { listManaged: jest.fn() }
 }));
 jest.mock('../../api/floorApi', () => ({
   floorApi: {
@@ -29,9 +25,6 @@ const renderPage = () => render(
 
 beforeEach(() => {
   jest.clearAllMocks();
-  expoApi.listManaged.mockResolvedValue({
-    data: [{ id: 'e1', title: 'Spring Expo' }]
-  });
   floorApi.get.mockResolvedValue({
     data: {
       id: 'floor-ground',
@@ -44,7 +37,16 @@ beforeEach(() => {
     }
   });
   floorApi.create.mockResolvedValue({
-    data: { id: 'floor-new', name: 'Upper Hall', number: 0, expoId: '', maxBooths: 30 }
+    data: {
+      id: 'floor-new',
+      name: 'Upper Hall',
+      description: 'New exhibition area',
+      maxBooths: 30,
+      boothCount: 0,
+      createdBy: 'organizer-1',
+      createdAt: '2026-12-20T08:30:00.000Z',
+      updatedAt: '2026-12-21T09:45:00.000Z'
+    }
   });
   floorApi.update.mockResolvedValue({
     data: { id: 'floor-ground', name: 'Ground Floor', number: 0, maxBooths: 20 }
@@ -67,7 +69,13 @@ test('creates a floor using only its name and description', async () => {
     name: 'Upper Hall',
     description: 'New exhibition area'
   }));
-  expect(await screen.findByText('Upper Hall')).toBeInTheDocument();
+  const floorRow = await screen.findByRole('row', { name: /Upper Hall/ });
+  expect(within(floorRow).getByText('organizer-1')).toBeInTheDocument();
+  expect(within(floorRow).getByText(new Date('2026-12-20T08:30:00.000Z').toLocaleString())).toBeInTheDocument();
+  expect(within(floorRow).getByText(new Date('2026-12-21T09:45:00.000Z').toLocaleString())).toBeInTheDocument();
+  expect(within(floorRow).getByText('30')).toBeInTheDocument();
+  expect(within(floorRow).getByText('0')).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', { name: 'Currently Allocated Booth Count' })).toBeInTheDocument();
   expect(notify).toHaveBeenCalledWith('Floor created successfully.');
 });
 

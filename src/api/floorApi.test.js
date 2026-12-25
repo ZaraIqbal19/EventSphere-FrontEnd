@@ -5,7 +5,10 @@ const savedFloor = {
   floorName: 'Ground Floor',
   description: 'Main hall',
   maxBooths: 24,
-  boothCount: 3
+  boothCount: 3,
+  createdBy: 'organizer-1',
+  createdAt: '2026-12-20T08:30:00.000Z',
+  updatedAt: '2026-12-21T09:45:00.000Z'
 };
 
 const jsonResponse = (data, ok = true, status = 200) => ({
@@ -45,7 +48,10 @@ test('uses organizer floor CRUD routes and maps API floor fields', async () => {
     number: 0,
     expoId: '',
     maxBooths: 24,
-    boothCount: 3
+    boothCount: 3,
+    createdBy: 'organizer-1',
+    createdAt: '2026-12-20T08:30:00.000Z',
+    updatedAt: '2026-12-21T09:45:00.000Z'
   });
   await floorApi.get('floor-1');
   const created = await floorApi.create({ name: 'Upper Floor', description: 'Exhibitor area' });

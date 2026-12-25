@@ -19,7 +19,10 @@ const toFloor = floor => ({
   name: floor.floorName || floor.name,
   description: floor.description || '',
   maxBooths: floor.maxBooths ?? 30,
-  boothCount: floor.boothCount ?? 0
+  boothCount: floor.boothCount ?? floor.currentlyAllocatedBoothCount ?? 0,
+  createdBy: floor.createdBy ?? floor.organizerId ?? null,
+  createdAt: floor.createdAt ?? null,
+  updatedAt: floor.updatedAt ?? null
 });
 
 const get = async id => {
