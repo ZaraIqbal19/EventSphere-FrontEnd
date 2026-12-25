@@ -1727,6 +1727,40 @@ body {
   text-decoration: underline;
 }
 
+.account-reactivation-toggle {
+  margin-top: 14px;
+  padding: 0;
+  color: #51436d;
+  border: 0;
+  background: transparent;
+  font-size: .82rem;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.account-reactivation-toggle:hover {
+  color: #382d4d;
+}
+
+.account-reactivation-form {
+  margin-top: 14px;
+}
+
+.account-reactivation-copy,
+.account-reactivation-success {
+  margin: 0;
+  font-size: .84rem;
+}
+
+.account-reactivation-copy {
+  color: var(--muted);
+}
+
+.account-reactivation-success {
+  color: var(--green-dark);
+}
+
 .sign-in-button {
   min-height: 48px;
   border-radius: 9px;
