@@ -11,6 +11,10 @@ const idFrom = value => {
     || value?.$oid
     || value?._id
     || value?.id
+    || value?.expoId
+    || value?.ExpoId
+    || value?.ExpoID
+    || value?.expoID
     || value?.userId
     || value?.UserId;
   return id == null || id === value ? '' : idFrom(id);
@@ -18,7 +22,9 @@ const idFrom = value => {
 
 const pad = n => String(n).padStart(2, '0');
 const splitDate = iso => {
+  if (!iso) return { date: '', time: '' };
   const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { date: '', time: '' };
   return {
     date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
     time: `${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -27,26 +33,28 @@ const splitDate = iso => {
 const toIso = (date, time) => new Date(`${date}T${time}`).toISOString();
 
 const toExpo = (expo, extra = {}) => {
-  const start = splitDate(expo.startDate);
-  const end = splitDate(expo.endDate);
+  const source = expo || {};
+  const start = splitDate(source.startDate || source.StartDate);
+  const end = splitDate(source.endDate || source.EndDate);
+  const rawStatus = source.status ?? source.Status;
   return {
-    ...expo,
-    id: idFrom(expo._id || expo.id),
+    ...source,
+    id: idFrom(source._id || source.id || source.expoId || source.ExpoId || source.ExpoID || source.expoID),
     organizerId: idFrom(
-      expo.organizerId
-      || expo.organizerID
-      || expo.OrganizerId
-      || expo.OrganizerID
-      || expo.organizer
-      || expo.Organizer
-      || expo.createdBy
-      || expo.CreatedBy
-      || expo.ownerId
-      || expo.OwnerId
-      || expo.userId
-      || expo.UserId
+      source.organizerId
+      || source.organizerID
+      || source.OrganizerId
+      || source.OrganizerID
+      || source.organizer
+      || source.Organizer
+      || source.createdBy
+      || source.CreatedBy
+      || source.ownerId
+      || source.OwnerId
+      || source.userId
+      || source.UserId
     ),
-    status: toUiStatus[String(expo.status).toLowerCase()] || expo.status,
+    status: toUiStatus[String(rawStatus || '').toLowerCase()] || rawStatus || 'Planning',
     date: start.date,
     startTime: start.time,
     endDate: end.date,
@@ -60,7 +68,7 @@ const toExpo = (expo, extra = {}) => {
 // The backend schema is strict: send only the fields it knows.
 const toBody = form => {
   const body = {};
-  ['title', 'theme', 'location', 'description', 'imageUrl'].forEach(key => {
+  ['title', 'theme', 'location', 'description'].forEach(key => {
     if (form[key] !== undefined) body[key] = form[key];
   });
   [
@@ -105,7 +113,15 @@ const listPublishedManaged = () => listManagedFrom('/published-expos');
 
 const getExpoFromResponse = response => {
   const data = response?.data || response;
-  return data?.Expo || data?.expo || data;
+  if (data?.Expo) return data.Expo;
+  if (data?.expo) return data.expo;
+  if (data?.Data?.Expo) return data.Data.Expo;
+  if (data?.Data?.expo) return data.Data.expo;
+  if (data?.Data && typeof data.Data === 'object' && !Array.isArray(data.Data)) return data.Data;
+  if (data?.data?.Expo) return data.data.Expo;
+  if (data?.data?.expo) return data.data.expo;
+  if (data?.data && typeof data.data === 'object' && !Array.isArray(data.data)) return data.data;
+  return data;
 };
 
 const getManaged = async id => {
@@ -116,7 +132,8 @@ const getManaged = async id => {
 
 const createManaged = async form => {
   const { data } = await authRequest('POST', `${BASE}/create-expos`, toBody(form));
-  return { data: toExpo(getExpoFromResponse(data)) };
+  const created = getExpoFromResponse(data);
+  return { data: toExpo(created) };
 };
 
 const putExpo = async (id, body) => {
@@ -151,10 +168,11 @@ const fromAttendee = expo => {
 
 const listAttendeeExpos = async endpoint => {
   const { data: response } = await authRequest('GET', endpoint);
-  const data = response?.data || response;
+  const data = response?.data?.data || response?.Data?.Expos || response?.data || response;
   const expos = Array.isArray(data)
     ? data
-    : data?.Expos || data?.expos || data?.UpcomingExpos || data?.upcomingExpos;
+    : data?.Expos || data?.expos || data?.UpcomingExpos || data?.upcomingExpos
+      || response?.Expos || response?.expos || response?.UpcomingExpos || response?.upcomingExpos;
   if (!Array.isArray(expos)) {
     throw new Error('The attendee expos response did not contain an expo list.');
   }
