@@ -115,11 +115,14 @@ const listManagedFrom = async endpoint => {
   let page = 1;
   do {
     const { data: response } = await authRequest('GET', `${BASE}${endpoint}?page=${page}&limit=50`);
-    const data = response?.data || response;
-    const expos = Array.isArray(data) ? data : data?.Expos || data?.expos;
+    const data = response?.data?.data || response?.data || response;
+    const expos = Array.isArray(data)
+      ? data
+      : data?.Expos || data?.expos || data?.Data?.Expos || data?.Data?.expos
+        || response?.Expos || response?.expos || response?.Data?.Expos || response?.Data?.expos;
     if (!Array.isArray(expos)) throw new Error('The organizer expos response did not contain an expo list.');
     all.push(...expos);
-    total = Number(data?.Total ?? data?.total ?? all.length);
+    total = Number(data?.Total ?? data?.total ?? response?.Total ?? response?.total ?? all.length);
     if (!expos.length || all.length >= total) break;
     page += 1;
   } while (Number.isFinite(total) && all.length < total);
