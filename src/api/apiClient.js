@@ -1,10 +1,17 @@
 const TOKEN_KEY = 'eventsphere_token';
 
+const configuredApiUrl = process.env.REACT_APP_API_URL || '';
+const API_URL = /event-sphere-front-end\.vercel\.app/i.test(configuredApiUrl)
+  ? 'https://event-sphere-backend-mauve.vercel.app'
+  : configuredApiUrl;
+
+export const API_BASE_URL = String(API_URL || 'https://event-sphere-backend-mauve.vercel.app').replace(/\/+$/, '');
+
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 
 export const send = async (method, path, body, token, responseType = 'json') => {
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
-  const res = await fetch(`${process.env.REACT_APP_API_URL}${path}`, {
+  const res = await fetch(`${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`, {
     method,
     headers: {
       ...(responseType === 'stream' && { Accept: 'text/event-stream' }),
