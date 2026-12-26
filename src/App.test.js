@@ -5,6 +5,7 @@ import { bookingApi } from './api/bookingApi';
 import { attendeeApi } from './api/attendeeApi';
 import { expoApi } from './api/expoApi';
 import { chatbotApi } from './api/chatbotApi';
+import { expos as mockExpos, users as mockUsers } from './mock-data/core';
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/');
@@ -16,6 +17,26 @@ beforeEach(() => {
   localStorage.removeItem('eventsphere_expos');
   localStorage.removeItem('eventsphere_expo_catalog_version');
   localStorage.removeItem('eventsphere_notifications');
+  const publishedExpos = mockExpos.filter(expo => expo.status === 'Published');
+  jest.spyOn(expoApi, 'list').mockResolvedValue({ data: publishedExpos });
+  jest.spyOn(expoApi, 'listUpcoming').mockResolvedValue({ data: publishedExpos });
+  jest.spyOn(expoApi, 'get').mockImplementation(id => {
+    const expo = publishedExpos.find(item => item.id === id);
+    return Promise.resolve({ data: expo ? { ...expo, registered: false } : null });
+  });
+  jest.spyOn(authApi, 'login').mockImplementation(credentials => {
+    const user = mockUsers.find(item =>
+      item.email.toLowerCase() === String(credentials?.email || '').toLowerCase()
+      && item.password === credentials?.password
+    );
+    if (!user) return Promise.reject(new Error('Invalid email or password.'));
+    return Promise.resolve({
+      data: {
+        user: { id: user.id, name: user.name, email: user.email, role: user.role },
+        token: `${user.role}-session`
+      }
+    });
+  });
 });
 
 afterEach(() => {
@@ -256,6 +277,8 @@ test('signs in with the default organizer account and opens attendee management'
   render(<App />);
   fireEvent.click(screen.getAllByRole('link', { name: 'Login' })[0]);
   expect(screen.queryByText(/admin@eventsphere\.com/i)).not.toBeInTheDocument();
+  fireEvent.change(await screen.findByLabelText('Email address'), { target: { value: 'organizer@eventsphere.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Organizer@123' } });
   fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
 
   expect(await screen.findByRole('heading', { name: /welcome back, olivia/i }, { timeout: 5000 })).toBeInTheDocument();
