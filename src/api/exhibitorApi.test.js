@@ -472,3 +472,57 @@ test('connects organizer exhibitor application, account, role, suspension, and r
   expect(calls[12].body).toEqual({ companyName: 'New Company' });
   expect(calls[14].body).toEqual({ reason: 'Policy review' });
 });
+
+test('uses PascalCase request and user IDs from organizer exhibitor responses', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
+    const path = getPath(url);
+    if (path === '/organizer/exhibitor-applications?page=1&limit=50') {
+      return jsonResponse({
+        Applications: [{
+          RequestId: 'application-pascal',
+          UserId: 'user-pascal',
+          CompanyName: 'Northstar Events',
+          Name: 'Alex Carter',
+          Email: 'alex@example.com',
+          Status: 'pending'
+        }],
+        Total: 1
+      });
+    }
+    if (path === '/organizer/exhibitors') {
+      return jsonResponse({
+        Exhibitors: [{
+          UserId: 'user-pascal',
+          CompanyName: 'Northstar Events',
+          Name: 'Alex Carter',
+          Email: 'alex@example.com'
+        }]
+      });
+    }
+    return jsonResponse({ Message: 'ok' });
+  });
+
+  const applications = await exhibitorApi.getApplications();
+  const exhibitors = await exhibitorApi.getRegistered();
+  await exhibitorApi.approveApplication(applications.data[0].id);
+  await exhibitorApi.deleteExhibitor(exhibitors.data[0].userId);
+
+  expect(applications.data[0]).toMatchObject({
+    id: 'application-pascal',
+    userId: 'user-pascal',
+    company: 'Northstar Events',
+    status: 'Pending'
+  });
+  expect(exhibitors.data[0]).toMatchObject({
+    id: 'user-pascal',
+    userId: 'user-pascal',
+    company: 'Northstar Events'
+  });
+  expect(fetchMock.mock.calls.map(([url, options]) => [getPath(url), options.method])).toEqual([
+    ['/organizer/exhibitor-applications?page=1&limit=50', 'GET'],
+    ['/organizer/exhibitors', 'GET'],
+    ['/organizer/approve-exhibitor/application-pascal', 'PUT'],
+    ['/organizer/delete-exhibitor/user-pascal', 'DELETE']
+  ]);
+});

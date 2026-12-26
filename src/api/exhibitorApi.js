@@ -42,33 +42,40 @@ const getMyApplication = async () => {
 };
 
 const toApplication = app => {
-  const status = String(app.status || '').toLowerCase();
+  const status = String(app.status || app.Status || app.applicationStatus || app.ApplicationStatus || '').toLowerCase();
+  const id = toId(
+    app._id || app.id || app.requestId || app.RequestId || app.applicationId || app.ApplicationId
+  );
+  const userId = toId(
+    app.userId || app.UserId || app.exhibitorId || app.ExhibitorId
+  );
   return {
     ...app,
-    id: toId(app._id || app.id),
-    userId: toId(app.userId),
-    company: app.companyName || app.company || 'Unnamed company',
-    contact: app.name || app.contact || 'Unknown',
-    email: app.email || '',
-    category: app.category || 'General',
-    status: toUiStatus[status] || app.status || 'Pending'
+    id,
+    userId,
+    company: app.companyName || app.CompanyName || app.company || 'Unnamed company',
+    contact: app.name || app.Name || app.contact || 'Unknown',
+    email: app.email || app.Email || '',
+    category: app.category || app.Category || 'General',
+    status: toUiStatus[status] || app.status || app.Status || 'Pending'
   };
 };
 
 const toExhibitor = (exhibitor, statusOverride) => {
   const user = exhibitor?.Exhibitor || exhibitor?.User || exhibitor?.user || exhibitor;
-  const suspended = Boolean(user.isSuspended);
+  const userId = toId(user._id || user.id || user.userId || user.UserId);
+  const suspended = Boolean(user.isSuspended || user.IsSuspended);
   return {
     ...user,
-    id: toId(user._id || user.id || user.userId),
-    userId: toId(user._id || user.id || user.userId),
-    company: user.companyName || user.company || 'Unnamed company',
-    contact: user.name || user.contact || 'Unknown',
-    email: user.email || '',
-    category: user.category || 'General',
+    id: userId,
+    userId,
+    company: user.companyName || user.CompanyName || user.company || 'Unnamed company',
+    contact: user.name || user.Name || user.contact || 'Unknown',
+    email: user.email || user.Email || '',
+    category: user.category || user.Category || 'General',
     walletBalance: user.walletBalance ?? user.WalletBalance ?? null,
     status: statusOverride || (suspended ? 'Suspended' : 'Active'),
-    suspensionReason: user.suspensionReason || ''
+    suspensionReason: user.suspensionReason || user.SuspensionReason || ''
   };
 };
 
