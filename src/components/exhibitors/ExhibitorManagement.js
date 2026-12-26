@@ -55,6 +55,7 @@ export default function ExhibitorManagement({ notify }) {
   const [saving, setSaving] = useState(false);
   const [workingId, setWorkingId] = useState('');
   const requestId = useRef(0);
+  const isAccountView = ['active', 'suspended', 'reactivated'].includes(view);
 
   const load = useCallback(async (selectedView = view) => {
     const currentRequest = ++requestId.current;
@@ -101,9 +102,7 @@ export default function ExhibitorManagement({ notify }) {
   };
 
   const viewDetails = async item => {
-    const isRegistered = ['active', 'suspended', 'reactivated', 'approved'].includes(view)
-      || ['Active', 'Approved', 'Reactivated', 'Suspended'].includes(item.status);
-    if (!isRegistered || !getUserId(item)) {
+    if (!isAccountView || !getUserId(item)) {
       setSelected(item);
       return;
     }
@@ -196,8 +195,6 @@ export default function ExhibitorManagement({ notify }) {
     }
   };
 
-  const isAccountView = ['active', 'suspended', 'reactivated', 'approved'].includes(view);
-
   return (
     <>
       <div className="page-heading">
@@ -256,7 +253,7 @@ export default function ExhibitorManagement({ notify }) {
             {filtered.map(item => {
               const isPending = item.status === 'Pending' && ['applications', 'pending'].includes(view);
               const isSuspended = item.status === 'Suspended' || item.isSuspended;
-              const isAccount = isAccountView || ['Active', 'Approved', 'Reactivated', 'Suspended'].includes(item.status);
+              const isAccount = isAccountView;
               const company = item.company || 'Unnamed company';
               return (
                 <article key={`${item.id}:${item.userId || ''}`}>

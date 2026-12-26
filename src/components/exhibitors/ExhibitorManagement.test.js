@@ -93,6 +93,23 @@ test('reviews applications and reactivates suspended exhibitors from their filte
   expect(notify).toHaveBeenCalledWith('Exhibitor account reactivated.');
 });
 
+test('shows account actions only for registered exhibitors, not approved applications', async () => {
+  exhibitorApi.getApplications.mockResolvedValue({
+    data: [{ ...application, status: 'Approved' }]
+  });
+  render(<ExhibitorManagement notify={notify} />);
+
+  expect(await screen.findByRole('heading', { name: 'Northstar Events' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Delete Northstar Events' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Suspend Northstar Events' })).not.toBeInTheDocument();
+  expect(exhibitorApi.getRegisteredById).not.toHaveBeenCalled();
+
+  fireEvent.change(screen.getByLabelText('Filter exhibitor management view'), {
+    target: { value: 'active' }
+  });
+  expect(await screen.findByRole('button', { name: 'Delete Northstar Events' })).toBeInTheDocument();
+});
+
 test('deducts exhibitor wallet funds and displays the updated balance', async () => {
   exhibitorApi.getRegisteredById.mockResolvedValue({
     data: { ...application, id: 'user-1', status: 'Active', walletBalance: 2000 }
