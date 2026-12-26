@@ -113,7 +113,15 @@ const listPublishedManaged = () => listManagedFrom('/published-expos');
 
 const getExpoFromResponse = response => {
   const data = response?.data || response;
-  return data?.Expo || data?.expo || data?.Data || data?.data || data;
+  if (data?.Expo) return data.Expo;
+  if (data?.expo) return data.expo;
+  if (data?.Data?.Expo) return data.Data.Expo;
+  if (data?.Data?.expo) return data.Data.expo;
+  if (data?.Data && typeof data.Data === 'object' && !Array.isArray(data.Data)) return data.Data;
+  if (data?.data?.Expo) return data.data.Expo;
+  if (data?.data?.expo) return data.data.expo;
+  if (data?.data && typeof data.data === 'object' && !Array.isArray(data.data)) return data.data;
+  return data;
 };
 
 const getManaged = async id => {

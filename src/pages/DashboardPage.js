@@ -542,7 +542,17 @@ function Expos({ role, notify }) {
       }
       else if (isOrganizer(role)) {
         const created = await expoApi.createManaged({...form,...ticketSettings,attendees:0,exhibitors:0});
-        if (form.status === 'Published') await expoApi.publishManaged(created.data.id);
+        if (form.status === 'Published') {
+          let expoId = created.data?.id;
+          if (!expoId) {
+            const managed = await expoApi.listManaged();
+            expoId = managed.data?.find(item =>
+              item.title?.trim().toLowerCase() === form.title?.trim().toLowerCase()
+            )?.id;
+          }
+          if (!expoId) throw new Error('Expo was created, but its identifier could not be resolved for publishing.');
+          await expoApi.publishManaged(expoId);
+        }
       } else await expoApi.create({...form,...ticketSettings,attendees:0,exhibitors:0});
       setEditing(null);await load();notify(editing?'Expo updated successfully':'Expo created successfully');
     } catch (error) {
