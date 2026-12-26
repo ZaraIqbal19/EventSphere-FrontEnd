@@ -30,7 +30,8 @@ export function getEventImageUrl(event) {
     || event?.bannerImage
     || event?.bannerUrl
     || event?.imageUrl
-    || event?.imageURL;
+    || event?.imageURL
+    || event?.image?.url;
   if (typeof uploadedImage === 'string' && uploadedImage.trim()) return uploadedImage.trim();
   const imageName = eventImages[event?.title];
   const image = imageName || event?.image;

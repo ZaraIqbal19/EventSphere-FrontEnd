@@ -5053,3 +5053,70 @@ html[data-theme="dark"] .registration-detail-panel dd {
   color: #a33b45;
   font-size: .72rem;
 }
+
+.expo-image-remove {
+  grid-column: 1 / -1;
+  justify-self: start;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 11px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 700;
+}
+
+.expo-table-event {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.expo-table-event img {
+  width: 54px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.expo-table-event > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.event-description {
+  display: block !important;
+  overflow: hidden;
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-height: 1.5;
+}
+
+.event-ticket-summary {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: .76rem;
+}
+
+.event-card-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.event-ticket-option > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.event-ticket-option small,
+.ticket-availability-error {
+  color: var(--muted);
+  font-size: .75rem;
+}

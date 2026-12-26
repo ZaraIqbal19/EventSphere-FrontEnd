@@ -34,6 +34,21 @@ export function getTicketTypes(event) {
   ));
 }
 
+export function getAvailableTicketCount(ticket) {
+  if (typeof ticket?.remaining === 'number' && Number.isFinite(ticket.remaining)) {
+    return Math.max(0, ticket.remaining);
+  }
+  if (typeof ticket?.available === 'number' && Number.isFinite(ticket.available)) {
+    return Math.max(0, ticket.available);
+  }
+  if (ticket?.available === false) return 0;
+
+  const capacity = Number(ticket?.capacity);
+  const sold = Number(ticket?.sold || 0);
+  if (!Number.isFinite(capacity) || capacity < 0 || !Number.isFinite(sold)) return null;
+  return Math.max(0, capacity - sold);
+}
+
 export function formatMoney(amount, currency = 'PKR') {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(amount) || 0);
 }

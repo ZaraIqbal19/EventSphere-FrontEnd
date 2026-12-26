@@ -458,6 +458,7 @@ test('validates event dates, status, PKR prices and ticket capacity before savin
 
 test('publishing a newly created expo uses the publish API and submits PKR ticket data', async () => {
   expoApi.createManaged.mockResolvedValue({ data: { id: 'new-expo' } });
+  const imageFile = new File(['banner'], 'expo-banner.png', { type: 'image/png' });
   const start = new Date();
   start.setDate(start.getDate() + 1);
   const end = new Date(start);
@@ -482,11 +483,14 @@ test('publishing a newly created expo uses the publish API and submits PKR ticke
   fireEvent.change(screen.getByLabelText('General admission price (PKR)'), { target: { value: '2500' } });
   fireEvent.change(screen.getByLabelText('VIP price (PKR)'), { target: { value: '5000' } });
   fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A technology event' } });
+  fireEvent.change(screen.getByLabelText('Choose image'), { target: { files: [imageFile] } });
+  expect(await screen.findByAltText('Selected expo cover preview')).toBeInTheDocument();
   fireEvent.submit(screen.getByRole('button', { name: 'Save expo' }).closest('form'));
 
   await waitFor(() => {
     expect(expoApi.createManaged).toHaveBeenCalledWith(expect.objectContaining({
       status: 'Published',
+      imageFile,
       currency: 'PKR',
       ticketPrice: 2500,
       standardTicketPrice: 2000,
@@ -499,6 +503,40 @@ test('publishing a newly created expo uses the publish API and submits PKR ticke
     }));
     expect(expoApi.publishManaged).toHaveBeenCalledWith('new-expo');
   });
+});
+
+test('validates expo image uploads and lets the organizer remove a selected image', async () => {
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer/expos']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: /Create event/ }));
+  const imageInput = screen.getByLabelText('Choose image');
+  fireEvent.change(imageInput, {
+    target: { files: [new File(['image'], 'unsupported.gif', { type: 'image/gif' })] }
+  });
+  expect(await screen.findByText('Choose a PNG, JPG, or WebP image.')).toBeInTheDocument();
+
+  fireEvent.change(imageInput, {
+    target: {
+      files: [new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'too-large.png', { type: 'image/png' })]
+    }
+  });
+  expect(await screen.findByText('The image must be 5 MB or smaller.')).toBeInTheDocument();
+
+  fireEvent.change(imageInput, {
+    target: { files: [new File(['image'], 'expo.png', { type: 'image/png' })] }
+  });
+  expect(await screen.findByAltText('Selected expo cover preview')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove selected image' }));
+
+  expect(screen.queryByAltText('Selected expo cover preview')).not.toBeInTheDocument();
+  expect(imageInput.value).toBe('');
 });
 
 test('opens edit form from the expo list when the backend detail route is missing', async () => {

@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FiCalendar, FiDownload, FiMapPin, FiRefreshCw } from 'react-icons/fi';
 import { exhibitorApi } from '../../api/exhibitorApi';
 import ConfirmDialog from '../common/ConfirmDialog';
+import { getEventImageUrl } from '../../utils/eventAssets';
+import { formatMoney, getTicketTypes } from '../../utils/eventTickets';
 import './exhibitorExpoApplications.css';
 
 const tabs = [
   { id: 'published', label: 'Published expos', load: 'getPublishedExpos' },
   { id: 'all', label: 'All expos', load: 'getExpos' },
-  { id: 'drafts', label: 'Draft expos', load: 'getDraftExpos' },
   { id: 'applications', label: 'My applications', load: 'getMyExpoApplications' },
   { id: 'approved', label: 'Approved', load: 'getMyApprovedApplications' },
   { id: 'rejected', label: 'Rejected', load: 'getMyRejectedApplications' },
@@ -229,6 +230,12 @@ export default function ExhibitorExpoApplications({ notify }) {
     } catch (requestError) {
       setDetailsError(requestError?.message || 'Expo details could not be loaded.');
     }
+    if (String(expo.status).toLowerCase() !== 'published') {
+      setAvailableBooths([]);
+      setBoothsError('');
+      setDetailsLoading(false);
+      return;
+    }
     try {
       const response = await exhibitorApi.getAvailableBooths(expo.id);
       setAvailableBooths(response.data);
@@ -427,7 +434,9 @@ export default function ExhibitorExpoApplications({ notify }) {
             {!isApplicationTab && !isPassTab && items.map(expo => {
               const application = applicationByExpo.get(expo.id);
               const isPublished = String(expo.status).toLowerCase() === 'published';
+              const imageUrl = getEventImageUrl(expo);
               return <article className="exhibitor-expo-card panel" key={expo.id}>
+                {imageUrl && <img className="exhibitor-expo-banner" src={imageUrl} alt={`${expo.title} banner`} />}
                 <div className="exhibitor-expo-card-heading">
                   <div>
                     <span className={`exhibitor-expo-status-tag ${String(expo.status).toLowerCase()}`}>
@@ -437,6 +446,7 @@ export default function ExhibitorExpoApplications({ notify }) {
                   </div>
                 </div>
                 {expo.theme && <p className="exhibitor-expo-theme">{expo.theme}</p>}
+                {expo.description && <p className="exhibitor-expo-description">{expo.description}</p>}
                 <div className="exhibitor-expo-meta">
                   {(expo.startDate || expo.endDate) && <span><FiCalendar /> {formatDate(expo.startDate)}{expo.endDate ? ` – ${formatDate(expo.endDate)}` : ''}</span>}
                   {expo.location && <span><FiMapPin /> {expo.location}</span>}
@@ -475,24 +485,36 @@ export default function ExhibitorExpoApplications({ notify }) {
             {detailsLoading && <p role="status">Loading expo details and available booths…</p>}
             {detailsError && <p className="events-status events-error" role="alert">{detailsError}</p>}
             {expoDetails && <>
+              {getEventImageUrl(expoDetails) && (
+                <img className="exhibitor-expo-detail-banner" src={getEventImageUrl(expoDetails)} alt={`${expoDetails.title} banner`} />
+              )}
               {expoDetails.description && <p>{expoDetails.description}</p>}
               <div className="exhibitor-expo-meta">
                 {expoDetails.theme && <span>{expoDetails.theme}</span>}
                 {expoDetails.location && <span><FiMapPin /> {expoDetails.location}</span>}
                 {expoDetails.startDate && <span><FiCalendar /> {formatDate(expoDetails.startDate)}{expoDetails.endDate ? ` – ${formatDate(expoDetails.endDate)}` : ''}</span>}
               </div>
+              {Array.isArray(expoDetails.ticketTypes) && expoDetails.ticketTypes.length > 0 && (
+                <div className="exhibitor-expo-ticket-summary">
+                  {getTicketTypes(expoDetails).map(ticket => (
+                    <span key={ticket.id}>{ticket.name}: {formatMoney(ticket.price, 'PKR')}</span>
+                  ))}
+                </div>
+              )}
             </>}
-            <h4>Available booths</h4>
-            {boothsError && <p className="events-status events-error" role="alert">{boothsError}</p>}
-            {!detailsLoading && !boothsError && availableBooths.length === 0
-              ? <p>No available booths are listed for this expo.</p>
-              : <div className="exhibitor-booth-list">
-                {availableBooths.map((booth, index) => <article key={booth.id || `${booth.number}-${index}`}>
-                  <strong>{booth.number || `Booth ${index + 1}`}</strong>
-                  {booth.size && <span>{booth.size}</span>}
-                  {booth.price != null && <span>{Number(booth.price).toLocaleString()} {booth.currency || 'PKR'}</span>}
-                </article>)}
-              </div>}
+            {String(selectedExpo.status).toLowerCase() === 'published' ? <>
+              <h4>Available booths</h4>
+              {boothsError && <p className="events-status events-error" role="alert">{boothsError}</p>}
+              {!detailsLoading && !boothsError && availableBooths.length === 0
+                ? <p>No available booths are listed for this expo.</p>
+                : <div className="exhibitor-booth-list">
+                  {availableBooths.map((booth, index) => <article key={booth.id || `${booth.number}-${index}`}>
+                    <strong>{booth.number || `Booth ${index + 1}`}</strong>
+                    {booth.size && <span>{booth.size}</span>}
+                    {booth.price != null && <span>{Number(booth.price).toLocaleString()} {booth.currency || 'PKR'}</span>}
+                  </article>)}
+                </div>}
+            </> : <p>Applications are closed for this expo.</p>}
             <div className="dialog-actions">
               <button type="button" className="btn btn-light" onClick={() => setSelectedExpo(null)}>Close</button>
               {String(selectedExpo.status).toLowerCase() === 'published' && (

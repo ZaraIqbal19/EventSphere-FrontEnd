@@ -24,7 +24,8 @@ import ThemeToggle from '../components/common/ThemeToggle';
 import AccountActions from '../components/account/AccountActions';
 import BecomeExhibitorDialog from '../components/account/BecomeExhibitorDialog';
 import ChangeEmailDialog from '../components/account/ChangeEmailDialog';
-import { getTicketTypes } from '../utils/eventTickets';
+import { formatMoney, getAvailableTicketCount, getTicketTypes } from '../utils/eventTickets';
+import { getEventImageUrl } from '../utils/eventAssets';
 import BoothManagement from '../components/booths/BoothManagement';
 import AllocatedBooths from '../components/booths/AllocatedBooths';
 import FloorManagement from '../components/booths/FloorManagement';
@@ -405,6 +406,8 @@ function Expos({ role, notify }) {
   const [form,setForm]=useState(empty);
   const [imageFile,setImageFile]=useState(null);
   const [imageError,setImageError]=useState('');
+  const [savedImageUrl,setSavedImageUrl]=useState('');
+  const imageInputRef=useRef(null);
   const today = toDateInputValue(new Date());
   const endDateMin = form.date && form.date > today ? form.date : today;
   const load=useCallback(()=>{
@@ -442,6 +445,9 @@ function Expos({ role, notify }) {
       setForm(empty);
       setImageFile(null);
       setImageError('');
+      setImageFile(null);
+      setSavedImageUrl('');
+      if (imageInputRef.current) imageInputRef.current.value = '';
       return;
     }
     let selected = item;
@@ -464,12 +470,19 @@ function Expos({ role, notify }) {
     setEditing(selected);
     setImageFile(null);
     setImageError('');
+    setImageFile(null);
+    const savedImage = selected.imageUrl || selected.imageURL || selected.coverImageUrl
+      || selected.coverImage || selected.bannerImage || selected.bannerUrl
+      || (typeof selected.image === 'string' ? selected.image : selected.image?.url)
+      || '';
+    setSavedImageUrl(savedImage);
+    if (imageInputRef.current) imageInputRef.current.value = '';
     const tickets=Array.isArray(selected.ticketTypes) ? getTicketTypes(selected) : [];
     const selectedStatus = String(selected.status || '').toLowerCase();
     setForm({
       ...empty,
       ...selected,
-      imageUrl:selected.imageUrl || selected.coverImageUrl || selected.coverImage || selected.bannerImage || selected.bannerUrl || '',
+      imageUrl:savedImage,
       status: isPublishedStatus(selected.status)
         ? 'Published'
         : selectedStatus === 'completed' ? 'Completed' : 'Planning',
@@ -488,24 +501,52 @@ function Expos({ role, notify }) {
     if (!file) return;
     if (!['image/png','image/jpeg','image/webp'].includes(file.type)) {
       setImageError('Choose a PNG, JPG, or WebP image.');
+      setImageFile(null);
+      setForm(current => ({ ...current, imageUrl: savedImageUrl }));
       event.target.value = '';
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
       setImageError('The image must be 5 MB or smaller.');
+      setImageFile(null);
+      setForm(current => ({ ...current, imageUrl: savedImageUrl }));
       event.target.value = '';
       return;
     }
     setImageError('');
     setImageFile(file);
     const reader = new FileReader();
-    reader.onload = () => setForm(current => ({ ...current, imageUrl: String(reader.result || '') }));
-    reader.onerror = () => setImageError('The selected image could not be read.');
+    reader.onload = () => {
+      if (imageInputRef.current?.files?.[0] !== file) return;
+      setForm(current => ({ ...current, imageUrl: String(reader.result || '') }));
+    };
+    reader.onerror = () => {
+      if (imageInputRef.current?.files?.[0] !== file) return;
+      setImageFile(null);
+      setForm(current => ({ ...current, imageUrl: savedImageUrl }));
+      setImageError('The selected image could not be read.');
+    };
     reader.readAsDataURL(file);
+  };
+  const removeSelectedImage = () => {
+    setImageFile(null);
+    setImageError('');
+    setForm(current => ({ ...current, imageUrl: savedImageUrl }));
+    if (imageInputRef.current) imageInputRef.current.value = '';
+  };
+  const closeExpoDialog = () => {
+    setEditing(null);
+    setImageFile(null);
+    setImageError('');
+    if (imageInputRef.current) imageInputRef.current.value = '';
   };
   const save=async event=>{
     event.preventDefault();
     if (saving) return;
+    if (imageError) {
+      notify(imageError);
+      return;
+    }
     const validationError = validateExpoForm(form, today, editing || null);
     if (validationError) {
       notify(validationError);
@@ -531,7 +572,7 @@ function Expos({ role, notify }) {
     };
     try {
       if(editing) {
-        const expoUpdates = {...form,...ticketSettings,attendees:editing.attendees||0,exhibitors:editing.exhibitors||0};
+        const expoUpdates = {...form,imageFile,...ticketSettings,attendees:editing.attendees||0,exhibitors:editing.exhibitors||0};
         if (isOrganizer(role)) {
           const shouldPublish = form.status === 'Published' && !isPublishedStatus(editing.status);
           await expoApi.updateManaged(editing.id, {
@@ -559,7 +600,7 @@ function Expos({ role, notify }) {
           await expoApi.publishManaged(expoId);
         }
       } else await expoApi.create({...form,...ticketSettings,attendees:0,exhibitors:0});
-      setEditing(null);await load();notify(editing?'Expo updated successfully':'Expo created successfully');
+      closeExpoDialog();await load();notify(editing?'Expo updated successfully':'Expo created successfully');
     } catch (error) {
       notify(error?.message || 'Expo could not be saved.');
     } finally {
@@ -584,8 +625,8 @@ function Expos({ role, notify }) {
   return <>
     <PageHeading eyebrow="Event portfolio" title={role==='exhibitor'?'My expos':'Event management'} action={isOrganizer(role)&&<button className="btn btn-dark" onClick={()=>open()}><FiPlus /> Create event</button>} />
     {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input aria-label="Search events" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search events" /></div><select aria-label="Filter events by status" value={status} onChange={event=>setStatus(event.target.value)}><option>All statuses</option><option>Published</option><option>Planning</option><option>Completed</option></select></div>
-      <div className="table-responsive"><table><thead><tr><th>Event</th><th>Date</th><th>Location</th><th>Status</th><th>Exhibitors</th>{isOrganizer(role)&&<th>Actions</th>}</tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><b>{item.title}</b><small>{item.theme}</small></td><td>{item.date}</td><td>{item.location}</td><td><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></td><td>{item.exhibitors}</td>{isOrganizer(role)&&<td><div className="row-actions">{item.status?.toLowerCase() !== 'published' && <button aria-label={`Publish ${item.title}`} onClick={async()=>{try{await expoApi.publishManaged(item.id);await load();notify('Expo published successfully');}catch(error){notify(error?.message||'Expo could not be published.')}}}><FiCheck/></button>}<button aria-label={`Edit ${item.title}`} onClick={()=>open(item)}><FiEdit2/></button><button aria-label={`Delete ${item.title}`} onClick={()=>setRemove(item)}><FiTrash2/></button></div></td>}</tr>)}</tbody></table>{filtered.length===0&&<div className="empty-table">No events match your filters.</div>}</div></div>}
-    {editing!==null&&<div className="dialog-backdrop" onMouseDown={e=>!saving&&e.target===e.currentTarget&&setEditing(null)}>
+      <div className="table-responsive"><table><thead><tr><th>Event</th><th>Date</th><th>Location</th><th>Status</th><th>Exhibitors</th>{isOrganizer(role)&&<th>Actions</th>}</tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><div className="expo-table-event">{getEventImageUrl(item) && <img src={getEventImageUrl(item)} alt="" />}<div><b>{item.title}</b><small>{item.theme}</small></div></div></td><td>{item.date}</td><td>{item.location}</td><td><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></td><td>{item.exhibitors}</td>{isOrganizer(role)&&<td><div className="row-actions">{item.status?.toLowerCase() !== 'published' && <button aria-label={`Publish ${item.title}`} onClick={async()=>{try{await expoApi.publishManaged(item.id);await load();notify('Expo published successfully');}catch(error){notify(error?.message||'Expo could not be published.')}}}><FiCheck/></button>}<button aria-label={`Edit ${item.title}`} onClick={()=>open(item)}><FiEdit2/></button><button aria-label={`Delete ${item.title}`} onClick={()=>setRemove(item)}><FiTrash2/></button></div></td>}</tr>)}</tbody></table>{filtered.length===0&&<div className="empty-table">No events match your filters.</div>}</div></div>}
+    {editing!==null&&<div className="dialog-backdrop" onMouseDown={e=>!saving&&e.target===e.currentTarget&&closeExpoDialog()}>
       <form className="form-dialog" noValidate onMouseDown={e=>e.stopPropagation()} onSubmit={save}>
         <div className="dialog-title"><h3>{editing?'Edit expo':'Create expo'}</h3><button type="button" disabled={saving} onClick={()=>setEditing(null)}>×</button></div>
         <div className="form-grid">
@@ -615,15 +656,16 @@ function Expos({ role, notify }) {
                 <img src={form.imageUrl} alt="Selected expo cover preview" />
               </div>
             )}
+            {imageFile && <button type="button" className="expo-image-remove" disabled={saving} onClick={removeSelectedImage}>Remove selected image</button>}
             <label className="expo-image-upload" htmlFor="expo-image-upload">
               <FiUpload />
               <span>{form.imageUrl ? 'Change image' : 'Choose image'}</span>
-              <input id="expo-image-upload" type="file" accept="image/png,image/jpeg,image/webp" onChange={selectExpoImage} />
+              <input ref={imageInputRef} id="expo-image-upload" type="file" accept="image/png,image/jpeg,image/webp" onChange={selectExpoImage} />
             </label>
             {imageError && <p className="expo-image-error" role="alert">{imageError}</p>}
           </div>
         </div>
-        <div className="dialog-actions"><button type="button" className="btn btn-light" disabled={saving} onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save expo'}</button></div>
+        <div className="dialog-actions"><button type="button" className="btn btn-light" disabled={saving} onClick={closeExpoDialog}>Cancel</button><button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save expo'}</button></div>
       </form>
     </div>}
     <ConfirmDialog open={!!remove} title={isOrganizer(role) ? 'Cancel expo' : 'Delete expo'} message={isOrganizer(role) ? `Cancel "${remove?.title}"? Expos with registrations or applications will be archived instead of permanently deleted.` : `Delete "${remove?.title}"? This action cannot be undone.`} onCancel={()=>setRemove(null)} onConfirm={removeItem}/>
@@ -1628,7 +1670,53 @@ function Discover({notify}) {
   },[]);
   return <>
     <PageHeading eyebrow="Explore" title="Discover events" />
-    {loading?<LoadingRows/>:error?<p role="alert">{error}</p>:<div className="event-grid dashboard-events">{expos.map((expo,i)=><article className="event-card" key={expo.id}><div className="event-cover" style={{background:['#bfe6ef','#ded8fa','#f3dbc4'][i%3]}}><span className="event-label">{expo.theme}</span><div className="event-art"><span/><span/><span/></div></div><div className="event-body"><small>{expo.date}</small><h3>{expo.title}</h3><p><FiMapPin/> {expo.location}</p><button className="btn btn-dark w-100" disabled={expo.status?.toLowerCase()!=='published'} onClick={()=>navigate(`/events/${encodeURIComponent(expo.id)}/book`)}>{expo.status?.toLowerCase()==='published'?'Register for event':'Not open for registration'}</button></div></article>)}</div>}
+    {loading ? <LoadingRows /> : error ? <p role="alert">{error}</p> : (
+      <div className="event-grid dashboard-events">
+        {expos.map((expo, index) => {
+          const imageUrl = getEventImageUrl(expo);
+          const tickets = Array.isArray(expo.ticketTypes) ? getTicketTypes(expo) : [];
+          return (
+            <article className="event-card" key={expo.id}>
+              <div className="event-cover" style={{ background: ['#bfe6ef', '#ded8fa', '#f3dbc4'][index % 3] }}>
+                {imageUrl && <img className="event-cover-image" src={imageUrl} alt={`${expo.title} banner`} />}
+                <span className="event-label">{expo.theme}</span>
+                <div className="event-art"><span /><span /><span /></div>
+              </div>
+              <div className="event-body">
+                <small>{expo.date}{expo.endDate && expo.endDate !== expo.date ? ` – ${expo.endDate}` : ''}</small>
+                <h3>{expo.title}</h3>
+                <p><FiMapPin /> {expo.location || 'Location to be announced'}</p>
+                {expo.description && <p className="event-description">{expo.description}</p>}
+                {tickets.length > 0 && (
+                  <div className="event-ticket-summary">
+                    {tickets.map(ticket => {
+                      const remaining = getAvailableTicketCount(ticket);
+                      return <span key={ticket.id}>
+                        {ticket.name}: {formatMoney(ticket.price, 'PKR')}
+                        {remaining !== null && ` · ${remaining.toLocaleString()} available`}
+                      </span>;
+                    })}
+                  </div>
+                )}
+                <div className="event-card-actions">
+                  <button type="button" className="btn btn-outline-dark w-100" onClick={() => navigate(`/events/${encodeURIComponent(expo.id)}`)}>
+                    View details
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-dark w-100"
+                    disabled={expo.status?.toLowerCase() !== 'published'}
+                    onClick={() => navigate(`/events/${encodeURIComponent(expo.id)}/book`)}
+                  >
+                    {expo.status?.toLowerCase() === 'published' ? 'Register for event' : 'Not open for registration'}
+                  </button>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    )}
   </>;
 }
 

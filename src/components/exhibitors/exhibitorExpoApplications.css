@@ -42,15 +42,46 @@
   padding: 20px;
 }
 
+.exhibitor-expo-banner {
+  width: calc(100% + 40px);
+  height: 170px;
+  margin: -20px -20px 0;
+  border-radius: 11px 11px 0 0;
+  object-fit: cover;
+}
+
+.exhibitor-expo-detail-banner {
+  width: 100%;
+  max-height: 280px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
 .exhibitor-expo-card h3 {
   margin: 8px 0 0;
   font-family: Georgia, "Times New Roman", serif;
 }
 
 .exhibitor-expo-theme,
-.exhibitor-application-status {
+.exhibitor-application-status,
+.exhibitor-expo-description {
   margin: 0;
   color: var(--muted);
+}
+
+.exhibitor-expo-description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-height: 1.5;
+}
+
+.exhibitor-expo-ticket-summary {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: .8rem;
 }
 
 .exhibitor-expo-status-tag {

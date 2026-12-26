@@ -68,11 +68,7 @@ Most domain service modules use `src/mock-data` and `src/api/mockApi.js`; mock C
 
 ### Exhibitor booth demo payments
 
-<<<<<<< HEAD
 The **Demo booking preview** tab preserves the browser-only checkout example and is separate from live booth selection. It stores pending demo payments and temporary reservations in local sample data; simulated success/failure does not contact a payment service or move money. Exhibitors can review these demo records and download clearly labelled receipts from **Payment History**. No card/bank credentials are requested, and these demo records are not database records.
-=======
-An exhibitor must have an approved exhibitor application to start a booth booking. The checkout checks the exhibitor's browser-local PKR wallet, reserves the booth, and on confirmation transfers the booth price to the expo organizer's browser-local wallet. Exhibitors can review the transaction, cancel a successful booking for a full refund when the organizer's local wallet has sufficient available funds, and download a clearly labelled bill from **Payment History**. These are editable browser-local demo records, not database records or real payments.
->>>>>>> 8f26f625b7f1d3d289ccce9e3c38ee86ff7801c4
 
 ### Ticket registration and demo payments
 
