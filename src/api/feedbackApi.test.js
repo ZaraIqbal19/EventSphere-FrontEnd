@@ -40,6 +40,33 @@ test('loads and normalizes organizer feedback from the organizer endpoint', asyn
   });
 });
 
+test('loads attendee messages for the feedback and support history', async () => {
+  localStorage.setItem('eventsphere_token', 'attendee-token');
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({
+    Messages: [{
+      _id: 'message-1',
+      subject: 'EventSphere support',
+      body: 'Please help with my registration.',
+      status: 'Received',
+      createdAt: '2026-12-25T10:00:00.000Z'
+    }]
+  }));
+
+  const result = await feedbackApi.list();
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/attendee/get-messages',
+    expect.objectContaining({ method: 'GET', headers: { Authorization: 'Bearer attendee-token' } })
+  );
+  expect(result.data[0]).toMatchObject({
+    id: 'message-1',
+    type: 'EventSphere support',
+    message: 'Please help with my registration.',
+    status: 'Received'
+  });
+});
+
 test('submits attendee feedback using the deployed strict request contract', async () => {
   localStorage.setItem('eventsphere_token', 'attendee-token');
   localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));

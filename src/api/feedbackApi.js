@@ -4,10 +4,39 @@ const isAttendee = () =>
   JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role === 'attendee';
 const currentRole = () => JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role;
 
+const getAttendeeMessages = async () => {
+  const { data: response } = await authRequest('GET', '/attendee/get-messages');
+  const payload = response?.data || response;
+  const data = payload?.data || payload;
+  const messages = Array.isArray(data)
+    ? data
+    : data?.Messages || data?.Data || data?.messages || data?.data;
+  if (!Array.isArray(messages)) {
+    throw new Error('The attendee messages response did not contain a message list.');
+  }
+  return {
+    data: messages.map(item => {
+      const id = item.messageId || item.MessageId || item._id || item.id;
+      if (id == null || !String(id).trim()) {
+        throw new Error('An attendee message is missing its ID.');
+      }
+      const createdAt = item.createdAt || item.CreatedAt || item.date || item.Date;
+      return {
+        ...item,
+        id: String(id),
+        type: item.subject || item.Subject || item.type || item.Type || 'Support',
+        message: item.message || item.Message || item.body || item.Body || item.content || item.Content || '',
+        status: item.status || item.Status || 'Received',
+        date: createdAt ? new Date(createdAt).toLocaleDateString() : '—'
+      };
+    })
+  };
+};
+
 export const feedbackApi = {
   list: async () => {
     const role = currentRole();
-    if (role === 'attendee') return { data: [] };
+    if (role === 'attendee') return getAttendeeMessages();
     if (role !== 'organizer') throw new Error('Feedback is not available for this account role.');
     const { data: response } = await authRequest('GET', '/organizer/feedback');
     const data = response?.data || response;
@@ -29,6 +58,8 @@ export const feedbackApi = {
       }))
     };
   },
+
+  getMessages: getAttendeeMessages,
 
   create: async feedback => {
     if (!isAttendee()) throw new Error('Feedback submission is available to attendee accounts only.');

@@ -164,7 +164,20 @@ export const scheduleApi = {
     }
     return { data: registrations };
   },
-  getSessionDetails: id => authRequest('GET', attendeeResource('expo-session-details', id)),
+  getSessionDetails: async id => {
+    const { data: response } = await authRequest('GET', attendeeResource('attendee-sessions', id));
+    const data = getListData(response);
+    const session = data?.Session
+      || data?.AttendeeSession
+      || data?.ExpoSession
+      || data?.session
+      || data?.attendeeSession
+      || data;
+    if (!session || typeof session !== 'object' || Array.isArray(session)) {
+      throw new Error('The attendee session details response was invalid.');
+    }
+    return { data: toUi(session) };
+  },
   bookmark: id => authRequest('POST', attendeeResource('bookmark-sessions', id)),
   removeBookmark: id => authRequest('DELETE', attendeeResource('remove-bookmark-session', id)),
   register: id => authRequest('POST', attendeeResource('register-session', id)),

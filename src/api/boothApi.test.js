@@ -231,6 +231,38 @@ test('uses expo-scoped organizer booth routes and sends PKR price and exhibitor 
   expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ exhibitorID: 'exhibitor-1' });
 });
 
+test('loads attendee expo booths from the attendee expo-booths endpoint', async () => {
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({
+    Booths: [{
+      _id: 'booth-1',
+      boothNumber: 'A01',
+      size: '3m x 3m',
+      price: 25000,
+      status: 'assigned',
+      exhibitorID: 'exhibitor-1'
+    }]
+  }));
+
+  const result = await boothApi.getForExpo(' expo/1 ');
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/attendee/expo-booths/expo%2F1',
+    expect.objectContaining({
+      method: 'GET',
+      headers: { Authorization: 'Bearer test-token' }
+    })
+  );
+  expect(result.data[0]).toMatchObject({
+    id: 'booth-1',
+    number: 'A01',
+    size: '3m x 3m',
+    price: 25000,
+    status: 'Booked',
+    exhibitorId: 'exhibitor-1'
+  });
+});
+
 test('rejects a booth operation when the floor is not owned', async () => {
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
     jsonResponse({ Message: 'Floor not found.' }, false, 404)

@@ -49,6 +49,38 @@ test('loads attendee expo sessions with registration and bookmark details', asyn
   });
 });
 
+test('loads and normalizes attendee session details by session ID', async () => {
+  localStorage.setItem('eventsphere_token', 'attendee-token');
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({
+    Session: {
+      _id: 'session-1',
+      expoId: 'expo-1',
+      title: 'Opening keynote',
+      topic: 'Keynote',
+      speaker: { name: 'Jordan Lee' },
+      location: 'Main stage',
+      startTime: '2027-03-15T09:00:00.000Z',
+      endTime: '2027-03-15T10:00:00.000Z',
+      registered: true
+    }
+  }));
+
+  const response = await scheduleApi.getSessionDetails('session/1');
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/attendee/attendee-sessions/session%2F1',
+    expect.objectContaining({ method: 'GET', headers: { Authorization: 'Bearer attendee-token' } })
+  );
+  expect(response.data).toMatchObject({
+    id: 'session-1',
+    expoId: 'expo-1',
+    title: 'Opening keynote',
+    speaker: 'Jordan Lee',
+    registered: true
+  });
+});
+
 test('uses authenticated attendee endpoints for bookmarks and session registration', async () => {
   localStorage.setItem('eventsphere_token', 'attendee-token');
   localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));

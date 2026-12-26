@@ -19,6 +19,9 @@ const isOrganizerSession = () => {
   return ['organizer', 'admin'].includes(role);
 };
 
+const isAttendeeSession = () =>
+  JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role?.toLowerCase() === 'attendee';
+
 const toId = value => {
   if (typeof value === 'string' || typeof value === 'number') return String(value);
   return value?.toHexString?.() || value?.$oid || value?._id || value?.id || '';
@@ -300,10 +303,18 @@ export const boothApi = {
   },
   getForExpo: async expoId => {
     if (!expoId || !String(expoId).trim()) throw new Error('An expo must be selected.');
+    const id = String(expoId).trim();
     if (isOrganizerSession()) {
       const { data } = await authRequest(
         'GET',
-        `${BASE}/expos/${encodeURIComponent(String(expoId).trim())}/booths-list`
+        `${BASE}/expos/${encodeURIComponent(id)}/booths-list`
+      );
+      return { data: expoBoothListFrom(data) };
+    }
+    if (isAttendeeSession()) {
+      const { data } = await authRequest(
+        'GET',
+        `/attendee/expo-booths/${encodeURIComponent(id)}`
       );
       return { data: expoBoothListFrom(data) };
     }
