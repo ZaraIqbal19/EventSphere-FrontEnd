@@ -5,7 +5,7 @@ import AuthLayout from './AuthLayout';
 import { useAuth } from '../../context/AuthContext';
 
 export default function RegisterPage() {
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'attendee', termsAccepted: false });
+  const [form, setForm] = useState({ name: '', email: '', password: '', termsAccepted: false });
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const { register, loading } = useAuth();
@@ -19,7 +19,7 @@ export default function RegisterPage() {
     if (form.password.length < 8) return setError('Password must be at least 8 characters');
     if (!form.termsAccepted) return setError('Accept the Terms and Privacy Policy to continue');
     try {
-      await register(form);
+      await register({ ...form, role: 'attendee' });
       navigate(`/verify-otp?email=${encodeURIComponent(form.email)}`, {
         replace: true,
         state: { from: location.state?.from }
@@ -30,24 +30,21 @@ export default function RegisterPage() {
   };
 
   return (
-    <AuthLayout title="Create your account" subtitle="Join the EventSphere community.">
-      <form className="auth-form" onSubmit={submit}>
-        {error && <div className="form-error" role="alert">{error}</div>}
+    <AuthLayout title="Create your account" subtitle="A better way to discover and experience events.">
+      <div className="register-form-panel">
         <div className="registration-role-intro">
-          Create an attendee account. Organizer and admin accounts are provisioned securely by EventSphere and cannot be created here.
+          Discover experiences worth sharing, keep your bookings organized, and stay ready for what's next.
         </div>
-        <label>Account type
-          <select value="attendee" disabled>
-            <option value="attendee">Attendee</option>
-          </select>
-        </label>
-        <label>Full name<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Alex Carter" /></label>
-        <label>Email address<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="you@company.com" /></label>
-        <label>Password<div className="password-field"><input type={show ? 'text' : 'password'} required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder="Minimum 8 characters" /><button type="button" aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow(!show)}>{show ? <FiEyeOff /> : <FiEye />}</button></div></label>
-        <label className="check-label"><input type="checkbox" required checked={form.termsAccepted} onChange={event => setForm({ ...form, termsAccepted: event.target.checked })} /> I agree to the Terms and Privacy Policy</label>
-        <button className="btn btn-dark w-100" disabled={loading}>{loading ? 'Creating account...' : 'Create account'}</button>
-      </form>
-      <p className="auth-switch">Already have an account? <Link to="/login" state={{ from: location.state?.from }}>Log in</Link></p>
+        <form className="auth-form registration-form" onSubmit={submit}>
+          {error && <div className="form-error" role="alert">{error}</div>}
+          <label>Full name<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. Alex Carter" /></label>
+          <label>Email address<input type="email" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" /></label>
+          <label>Password<div className="password-field"><input type={show ? 'text' : 'password'} required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder="At least 8 characters" /><button type="button" aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow(!show)}>{show ? <FiEyeOff /> : <FiEye />}</button></div></label>
+          <label className="check-label"><input type="checkbox" required checked={form.termsAccepted} onChange={event => setForm({ ...form, termsAccepted: event.target.checked })} /> I agree to the Terms and Privacy Policy</label>
+          <button className="btn btn-dark w-100 registration-submit" disabled={loading}>{loading ? 'Creating account...' : 'Create account'}</button>
+        </form>
+        <p className="auth-switch">Already have an account? <Link to="/login" state={{ from: location.state?.from }}>Log in</Link></p>
+      </div>
     </AuthLayout>
   );
 }
