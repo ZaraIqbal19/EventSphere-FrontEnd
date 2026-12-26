@@ -162,6 +162,28 @@ test('loads attendee expos from the attendee list endpoint', async () => {
   });
 });
 
+test('loads public expos for signed-out visitors without sending an auth token', async () => {
+  localStorage.removeItem('eventsphere_token');
+  localStorage.removeItem('eventsphere_user');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
+    Expos: [{ ...expo, status: 'published', imageUrl: 'https://cdn.example.com/expo.jpg' }]
+  }));
+
+  const result = await expoApi.list();
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/public/expos',
+    expect.objectContaining({ method: 'GET', headers: {} })
+  );
+  expect(result.data[0]).toMatchObject({
+    id: 'expo-1',
+    title: 'Technology Expo',
+    status: 'Published',
+    date: '2027-03-15',
+    imageUrl: 'https://cdn.example.com/expo.jpg'
+  });
+});
+
 test('loads upcoming attendee expos from their dedicated endpoint', async () => {
   localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({

@@ -1,4 +1,4 @@
-import { authRequest } from './apiClient';
+import { authRequest, send } from './apiClient';
 import { createService } from './serviceFactory';
 import { mockApi } from './mockApi';
 
@@ -164,10 +164,21 @@ const listAttendeeExpos = async endpoint => {
 const listEvents = async () => {
   const role = JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role?.toLowerCase();
   if (role === 'organizer') return listManaged();
-  return listAttendeeExpos('/attendee/expos');
+  if (role === 'attendee') return listAttendeeExpos('/attendee/expos');
+  return listPublicExpos();
 };
 
 const listUpcomingEvents = () => listAttendeeExpos('/attendee/upcoming-expos');
+
+const listPublicExpos = async () => {
+  const { data: response } = await send('GET', '/public/expos');
+  const data = response?.data || response;
+  const expos = Array.isArray(data) ? data : data?.Expos || data?.expos;
+  if (!Array.isArray(expos)) {
+    throw new Error('The public expos response did not contain an expo list.');
+  }
+  return { data: expos.map(fromAttendee) };
+};
 
 const toExpoApplication = application => ({
   ...application,
