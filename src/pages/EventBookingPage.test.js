@@ -3,7 +3,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import EventBookingPage from './EventBookingPage';
 import { bookingApi } from '../api/bookingApi';
 import { expoApi } from '../api/expoApi';
+import { attendeeApi } from '../api/attendeeApi';
 
+jest.mock('../api/attendeeApi', () => ({
+  attendeeApi: { getExpoExhibitors: jest.fn() }
+}));
 jest.mock('../api/bookingApi', () => ({
   bookingApi: {
     get: jest.fn(),
@@ -18,8 +22,16 @@ jest.mock('../api/expoApi', () => ({
   expoApi: { get: jest.fn() }
 }));
 
+const mockAttendeeUser = {
+  id: 'attendee-1',
+  name: 'Jamie Rivera',
+  email: 'jamie@example.com',
+  role: 'attendee',
+  walletBalance: 10000
+};
+
 jest.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'attendee-1', name: 'Jamie Rivera', email: 'jamie@example.com' } })
+  useAuth: () => ({ user: mockAttendeeUser })
 }));
 
 jest.mock('../components/common/PublicNav', () => () => <nav>EventSphere</nav>);
@@ -47,12 +59,16 @@ const confirmedBooking = {
 };
 
 beforeEach(() => {
+  localStorage.removeItem('eventsphere_wallet_ledger_v1');
   const date = new Date();
   date.setDate(date.getDate() + 2);
   const dateValue = date.toISOString().slice(0, 10);
   expoApi.get.mockResolvedValue({
     data: {
       id: eventId,
+      organizerId: 'organizer-1',
+      organizerName: 'Event Organizer',
+      organizerWalletBalance: 0,
       title: 'Technology Expo',
       status: 'Published',
       date: dateValue,
@@ -74,6 +90,14 @@ beforeEach(() => {
       { ticketTypeId: 'vip', available: 50 },
       { ticketTypeId: 'premium', available: 20 }
     ]
+  });
+  attendeeApi.getExpoExhibitors.mockResolvedValue({
+    data: [{
+      userId: 'exhibitor-1',
+      company: 'Nova Exhibitions',
+      walletBalance: 10000,
+      booths: [{ id: 'booth-a01', number: 'A01', floorName: 'Ground Floor' }]
+    }]
   });
   bookingApi.create.mockResolvedValue({
     data: { ...confirmedBooking, status: 'Pending Payment', paymentStatus: 'Pending', tickets: [] }
@@ -102,7 +126,9 @@ test('completes PKR registration with a two-second simulated payment and tickets
   expect(await screen.findByDisplayValue('Technology Expo')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '+92 300 1234567' } });
   fireEvent.change(screen.getByLabelText('Ticket type'), { target: { value: 'standard' } });
+  fireEvent.change(await screen.findByLabelText(/Exhibitor booth for the 90% revenue share/), { target: { value: 'exhibitor-1:booth-a01' } });
   fireEvent.change(screen.getByLabelText(/Number of tickets/), { target: { value: '2' } });
+  expect(screen.getByText(/10% of the ticket total goes to the organizer/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Review order/ }));
 
   await waitFor(() => expect(bookingApi.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -115,21 +141,16 @@ test('completes PKR registration with a two-second simulated payment and tickets
   })));
   expect(await screen.findByText(/Standard × 2/)).toBeInTheDocument();
   expect(screen.getAllByText(/4,000/).length).toBeGreaterThan(0);
-  expect(screen.getByRole('radio', { name: /JazzCash/ })).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: /EasyPaisa/ })).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: /Debit\/Credit Card/ })).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: /Bank Transfer/ })).toBeInTheDocument();
   expect(screen.queryByLabelText(/card number|PIN|OTP/i)).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('radio', { name: /EasyPaisa/ }));
   jest.useFakeTimers();
-  fireEvent.click(screen.getByRole('button', { name: /Pay now/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Pay with wallet/ }));
   expect(screen.getByRole('status')).toHaveTextContent('Processing demo payment');
   await act(async () => {
     jest.advanceTimersByTime(2000);
   });
 
-  expect(bookingApi.createDemoPayment).toHaveBeenCalledWith('booking-1', { method: 'easypaisa' });
+  expect(bookingApi.createDemoPayment).toHaveBeenCalledWith('booking-1', { method: 'jazzcash' });
   expect(await screen.findByRole('heading', { name: 'Your digital passes are ready.' })).toBeInTheDocument();
   expect(screen.getByText('ESD-DEMO-1')).toBeInTheDocument();
   expect(screen.getByText('ES-DEMO-1')).toBeInTheDocument();

@@ -3173,6 +3173,10 @@ html[data-theme="dark"] .events-page .events-card-body > a:hover {
   font-weight: 750;
 }
 
+.ticket-form-grid .ticket-recipient-select {
+  grid-column: 1 / -1;
+}
+
 .ticket-form-grid input,
 .ticket-form-grid select {
   width: 100%;

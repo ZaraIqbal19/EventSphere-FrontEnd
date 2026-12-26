@@ -1,5 +1,6 @@
 import { mockApi } from './mockApi';
 import { expos as catalog, booths as boothCatalog } from '../mock-data/core';
+import { walletLedger } from './walletLedger';
 
 const profile = {
   accountId: 'attendee-1',
@@ -32,6 +33,7 @@ beforeEach(() => {
   localStorage.removeItem('eventsphere_floorBooths');
   localStorage.removeItem('eventsphere_floors');
   localStorage.removeItem('eventsphere_boothPayments');
+  localStorage.removeItem('eventsphere_wallet_ledger_v1');
 });
 
 afterEach(() => {
@@ -45,6 +47,7 @@ afterEach(() => {
   localStorage.removeItem('eventsphere_floorBooths');
   localStorage.removeItem('eventsphere_floors');
   localStorage.removeItem('eventsphere_boothPayments');
+  localStorage.removeItem('eventsphere_wallet_ledger_v1');
 });
 
 test('provides at least 20 additional published events across five or more categories', async () => {
@@ -114,8 +117,10 @@ test('requires organizer approval before an exhibitor can book a booth', async (
   })).rejects.toMatchObject({ status: 403 });
 });
 
-test('records pending, successful, and failed demo booth payments and updates booth availability', async () => {
-  setSession('exhibitor', { company: 'Nova Exhibitions' });
+test('settles PKR wallet booth payments and refunds them when a booking is cancelled', async () => {
+  setSession('exhibitor', { company: 'Nova Exhibitions', walletBalance: 10000 });
+  const exhibitor = { id: 'attendee-1', name: 'Nova Exhibitions', role: 'exhibitor', walletBalance: 10000 };
+  const organizer = { id: 'u4', name: 'Olivia Martin', role: 'organizer', walletBalance: 0 };
 
   const pendingResponse = await mockApi.request('begin', 'boothPayments', {
     floorId: 'floor-ground',
@@ -128,6 +133,7 @@ test('records pending, successful, and failed demo booth payments and updates bo
     eventName: 'Tech Expo 2026',
     boothNumber: 'A01',
     amount: 1200,
+    currency: 'PKR',
     isDemoPayment: true
   });
   expect(pending.transactionId).toMatch(/^DEMO-TXN-/);
@@ -138,14 +144,22 @@ test('records pending, successful, and failed demo booth payments and updates bo
     boothId: 'booth-a01'
   })).rejects.toMatchObject({ status: 409 });
 
+  const charge = walletLedger.reserveTransfer({
+    reference: `booth:${pending.bookingId}`,
+    type: 'booth-purchase',
+    debits: [{ account: exhibitor, amount: 1200 }],
+    credits: [{ account: organizer, amount: 1200 }]
+  });
   const successfulResponse = await mockApi.request('pay', 'boothPayments', {
-    paymentMethod: 'Credit Card (Demo)',
-    outcome: 'Successful'
+    paymentMethod: 'EventSphere Wallet (Demo)',
+    outcome: 'Successful',
+    walletTransactionId: charge.id
   }, pending.bookingId);
+  walletLedger.commitTransfer(charge.id);
   expect(successfulResponse.data.payment).toMatchObject({
     status: 'Successful',
     bookingStatus: 'Confirmed',
-    paymentMethod: 'Credit Card (Demo)'
+    paymentMethod: 'EventSphere Wallet (Demo)'
   });
   expect(successfulResponse.data.booth).toMatchObject({
     id: 'booth-a01',
@@ -153,27 +167,66 @@ test('records pending, successful, and failed demo booth payments and updates bo
     exhibitor: 'Nova Exhibitions'
   });
 
-  const failedBooking = await mockApi.request('begin', 'boothPayments', {
-    floorId: 'floor-ground',
-    boothId: 'booth-a05'
+  const refund = walletLedger.reserveRefund({
+    reference: `booth-refund:${pending.bookingId}`,
+    originalReference: `booth:${pending.bookingId}`,
+    type: 'booth-refund',
+    source: organizer,
+    destination: exhibitor,
+    amount: 1200
   });
-  const failedResponse = await mockApi.request('pay', 'boothPayments', {
-    paymentMethod: 'Bank Transfer (Demo)',
-    outcome: 'Failed'
-  }, failedBooking.data.payment.bookingId);
-  expect(failedResponse.data.payment.status).toBe('Failed');
-  expect(failedResponse.data.booth).toMatchObject({
-    id: 'booth-a05',
+  const refundedResponse = await mockApi.request('refund', 'boothPayments', {
+    walletTransactionId: refund.id
+  }, pending.bookingId);
+  walletLedger.commitTransfer(refund.id);
+  expect(refundedResponse.data.payment.status).toBe('Refunded');
+  expect(refundedResponse.data.booth).toMatchObject({
+    id: 'booth-a01',
     status: 'Available',
     exhibitor: ''
   });
+  expect(walletLedger.snapshot(exhibitor).balanceCents).toBe(1000000);
+  expect(walletLedger.snapshot(organizer).balanceCents).toBe(0);
 
   const history = await mockApi.request('get', 'boothPayments');
-  expect(history.data.map(payment => payment.status)).toEqual(['Failed', 'Successful']);
+  expect(history.data.map(payment => payment.status)).toEqual(['Refunded']);
 
   setSession('organizer');
   await expect(mockApi.request('get', 'boothPayments'))
     .rejects.toMatchObject({ status: 403 });
+});
+
+test('allows only clearly labelled wallet booth payment mutations in production', async () => {
+  const originalEnvironment = process.env.NODE_ENV;
+  setSession('exhibitor', { company: 'Nova Exhibitions', walletBalance: 10000 });
+  const exhibitor = { id: 'attendee-1', role: 'exhibitor', walletBalance: 10000 };
+  const organizer = { id: 'u4', role: 'organizer', walletBalance: 0 };
+  try {
+    process.env.NODE_ENV = 'production';
+    const pending = await mockApi.request('begin', 'boothPayments', {
+      floorId: 'floor-ground',
+      boothId: 'booth-a01'
+    });
+    const walletTransaction = walletLedger.reserveTransfer({
+      reference: `booth:${pending.data.payment.bookingId}`,
+      type: 'booth-purchase',
+      debits: [{ account: exhibitor, amount: 1200 }],
+      credits: [{ account: organizer, amount: 1200 }]
+    });
+    await expect(mockApi.request('pay', 'boothPayments', {
+      paymentMethod: 'Credit Card (Demo)',
+      outcome: 'Successful'
+    }, pending.data.payment.bookingId)).rejects.toMatchObject({ status: 503 });
+    await expect(mockApi.request('pay', 'boothPayments', {
+      paymentMethod: 'EventSphere Wallet (Demo)',
+      outcome: 'Successful',
+      walletTransactionId: walletTransaction.id
+    }, pending.data.payment.bookingId)).resolves.toMatchObject({
+      data: { payment: { status: 'Successful', currency: 'PKR' } }
+    });
+  } finally {
+    process.env.NODE_ENV = originalEnvironment;
+  }
 });
 
 test('returns registered exhibitors to signed-in users', async () => {
@@ -642,7 +695,7 @@ test('issues tickets only after idempotent demo payment and prevents duplicate c
     status: 'Pending Payment',
     paymentStatus: 'Pending',
     quantity: 2,
-    totalAmount: 50
+    totalAmount: 2000
   });
   expect(application.data.tickets).toBeUndefined();
 

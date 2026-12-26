@@ -12,6 +12,8 @@ import { getDemoRegistrationFixture } from '../../mock-data/registrationFixtures
 import { formatMoney } from '../../utils/eventTickets';
 import { createRegistrationViewData, formatRegistrationDate } from '../../utils/registrationViewData';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import { walletLedger } from '../../api/walletLedger';
+import { WalletBill } from '../../components/wallet/WalletPage';
 
 export default function RegistrationDetailsPage() {
   const { registrationId } = useParams();
@@ -21,11 +23,18 @@ export default function RegistrationDetailsPage() {
   const [error, setError] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const [walletError, setWalletError] = useState('');
+  const [walletTransaction, setWalletTransaction] = useState(null);
+  const [walletPayment, setWalletPayment] = useState(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
+    setWalletPayment(null);
+    setWalletTransaction(null);
+    setWalletError('');
 
     const preview = getDemoRegistrationFixture(user?.id, registrationId);
     const bookingRequest = preview ? Promise.resolve({ data: preview }) : bookingApi.get(registrationId);
@@ -36,7 +45,22 @@ export default function RegistrationDetailsPage() {
         }
         const booking = bookingResponse.data;
         const event = eventResponse.data.find(item => item.id === booking.eventId);
-        if (active) setRegistration(createRegistrationViewData(booking, event));
+        if (active) {
+          setRegistration(createRegistrationViewData(booking, event));
+          try {
+            let refund = walletLedger.getTransactionByReference(`ticket-refund:${booking.id}`, 'ticket-refund');
+            if (booking.status === 'Cancelled' && refund?.status === 'Pending') {
+              refund = walletLedger.commitTransfer(refund.id);
+            }
+            const payment = walletLedger.getTransactionByReference(`ticket:${booking.id}`, 'ticket-purchase');
+            setWalletPayment(payment);
+            setWalletTransaction(refund || payment);
+            setWalletError('');
+          } catch (walletLoadError) {
+            setWalletPayment(null);
+            setWalletError(walletLoadError?.message || 'The wallet transaction could not be loaded.');
+          }
+        }
       })
       .catch(loadError => {
         if (active) setError(loadError?.message || 'Registration details could not be loaded.');
@@ -51,16 +75,76 @@ export default function RegistrationDetailsPage() {
   const hasIssuedTickets = registration?.status === 'Confirmed'
     && registration.paymentStatus !== 'Pending'
     && registration.tickets?.length > 0;
+  const canCancelRegistration = registration && !registration.isMockPreview && (
+    registration.status === 'Pending Payment'
+    || (
+      registration.status === 'Confirmed'
+      && registration.isDemoPayment
+      && walletPayment?.status === 'Completed'
+    )
+  );
   const cancelRegistration = async () => {
     if (!registration || registration.isMockPreview) return;
     setCancelling(true);
+    setCancelError('');
+    let refund = null;
+    let serverCancelled = false;
     try {
+      const payment = walletLedger.getTransactionByReference(`ticket:${registration.id}`, 'ticket-purchase');
+      setWalletPayment(payment);
+      if (payment?.status === 'Completed') {
+        const exhibitorShare = payment.credits.find(credit => credit.role === 'exhibitor');
+        const attendeeDebit = payment.debits.find(debit => debit.id === user?.id);
+        if (!exhibitorShare || !attendeeDebit) {
+          throw new Error('The exhibitor refund details for this ticket could not be verified.');
+        }
+        refund = walletLedger.reserveRefund({
+          reference: `ticket-refund:${registration.id}`,
+          originalReference: `ticket:${registration.id}`,
+          type: 'ticket-refund',
+          source: exhibitorShare,
+          destination: attendeeDebit,
+          amount: exhibitorShare.amountCents / 100,
+          description: `Refund for ${registration.eventTitle} ticket`,
+          metadata: {
+            eventId: registration.eventId,
+            eventName: registration.eventTitle,
+            ticketType: registration.ticketType,
+            quantity: registration.quantity,
+            exhibitorId: exhibitorShare.id,
+            organizerShareRetained: true
+          }
+        });
+        setWalletTransaction(refund);
+      }
       await bookingApi.cancel(registration.id);
-      setRegistration(current => current ? {...current, status: 'Cancelled', registrationStatus: 'Cancelled'} : current);
+      serverCancelled = true;
+      const completedRefund = refund ? walletLedger.commitTransfer(refund.id) : null;
+      setWalletTransaction(completedRefund || refund || walletTransaction);
+      setRegistration(current => current ? {
+        ...current,
+        status: 'Cancelled',
+        registrationStatus: 'Cancelled',
+        paymentStatus: completedRefund ? 'Cancelled · 90% exhibitor share refunded' : 'Cancelled'
+      } : current);
       setCancelOpen(false);
     } catch (cancelError) {
-      setError(cancelError?.message || 'Your registration could not be cancelled.');
-      setCancelOpen(false);
+      if (refund?.status === 'Pending' && !serverCancelled) {
+        try {
+          refund = walletLedger.releaseTransfer(refund.id, 'Failed');
+          setWalletTransaction(refund);
+        } catch (releaseError) {
+          setCancelError(`${cancelError?.message || 'Your registration could not be cancelled.'} The wallet refund reservation could not be released: ${releaseError?.message || 'wallet error'}.`);
+          setCancelling(false);
+          return;
+        }
+      }
+      if (serverCancelled) {
+        setWalletTransaction(refund);
+        setCancelError(`Your registration was cancelled, but the wallet refund is still pending: ${cancelError?.message || 'please contact support.'}`);
+      } else {
+        setCancelError(cancelError?.message || 'Your registration could not be cancelled.');
+      }
     } finally {
       setCancelling(false);
     }
@@ -101,7 +185,7 @@ export default function RegistrationDetailsPage() {
                 <p>{registration.eventDescription}</p>
                 <div className="registration-detail-actions">
                   <a className="btn btn-dark" href="#digital-ticket">View Ticket</a>
-                  {!registration.isMockPreview && registration.status === 'Pending Payment' && (
+                  {canCancelRegistration && (
                     <button type="button" className="btn btn-outline-dark" onClick={() => setCancelOpen(true)}>Cancel registration</button>
                   )}
                   <span className="registration-reference">{registration.bookingReference || 'Booking reference not issued'}</span>
@@ -137,7 +221,7 @@ export default function RegistrationDetailsPage() {
                   <div><dt>Registration date</dt><dd>{formatRegistrationDate(registration.bookedAt)}</dd></div>
                   <div><dt>Ticket type</dt><dd>{registration.ticketType || 'Not specified'}</dd></div>
                   <div><dt>Ticket quantity</dt><dd>{registration.quantity || 1}</dd></div>
-                  <div><dt>Total amount</dt><dd>{formatMoney(registration.totalAmount, registration.currency || 'PKR')}</dd></div>
+                  <div><dt>Total amount</dt><dd>{formatMoney(registration.totalAmount, 'PKR')}</dd></div>
                   <div><dt>Payment method</dt><dd>{registration.paymentMethod || 'Not recorded'}</dd></div>
                   <div><dt>Payment status</dt><dd>{registration.paymentStatus || 'Not recorded'}</dd></div>
                   <div><dt>Registration status</dt><dd>{registration.registrationStatus}</dd></div>
@@ -172,6 +256,9 @@ export default function RegistrationDetailsPage() {
                 )}
               </section>
             </div>
+            {cancelError && <p className="registration-ticket-pending" role="alert">{cancelError}</p>}
+            {walletError && <p className="registration-ticket-pending" role="alert">{walletError}</p>}
+            {walletTransaction && <WalletBill transaction={walletTransaction} accountId={user?.id} />}
           </>
         )}
       </main>
@@ -179,7 +266,7 @@ export default function RegistrationDetailsPage() {
       <ConfirmDialog
         open={cancelOpen}
         title="Cancel registration"
-        message={`Cancel your registration for "${registration?.eventTitle || 'this event'}"? This action cannot be undone.`}
+        message={`Cancel your registration for "${registration?.eventTitle || 'this event'}"?${registration?.status === 'Confirmed' ? ' The exhibitor’s 90% share will be refunded from their wallet; the organizer’s 10% share is retained. The refund can fail if the exhibitor has already spent those funds.' : ''} This action cannot be undone.`}
         cancelLabel="Keep registration"
         confirmLabel={cancelling ? 'Cancelling...' : 'Cancel registration'}
         confirmDisabled={cancelling}

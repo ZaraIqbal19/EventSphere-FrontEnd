@@ -4,7 +4,8 @@ const accountLinks = [
   { section: 'profile', label: 'My Profile' },
   { section: 'bookings', label: 'My Bookings' },
   { section: 'registrations', label: 'My Registrations' },
-  { section: 'tickets', label: 'My Tickets' }
+  { section: 'tickets', label: 'My Tickets' },
+  { section: 'wallet', label: 'My Wallet' }
 ];
 
 export default function AccountNavigation({ active }) {

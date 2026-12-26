@@ -8,10 +8,18 @@ const attendeeResourcePath = (resource, id) => {
   return `/attendee/${resource}/${encodeURIComponent(String(id).trim())}`;
 };
 
-const organizerId = value => {
+const toId = value => {
   if (typeof value === 'string' || typeof value === 'number') return String(value);
-  return value?._id || value?.id || value?.userId || value?.UserId || '';
+  const id = value?.toHexString?.()
+    || value?.$oid
+    || value?._id
+    || value?.id
+    || value?.userId
+    || value?.UserId;
+  return id == null || id === value ? '' : toId(id);
 };
+
+const organizerId = value => toId(value);
 
 const organizerAttendee = (attendee, statusOverride) => {
   const item = attendee?.Attendee || attendee?.attendee || attendee?.User || attendee?.user || attendee;
@@ -60,6 +68,64 @@ const getOrganizerAttendeeDetails = async (resource, id, statusOverride) => {
   return { data: organizerAttendee(attendee, statusOverride) };
 };
 
+const toExpoExhibitor = entry => {
+  const exhibitor = entry?.Exhibitor || entry?.exhibitor || entry?.User || entry?.user || entry;
+  const id = toId(
+    entry?.exhibitorId
+    || entry?.exhibitorID
+    || entry?.ExhibitorId
+    || entry?.ExhibitorID
+    || entry?.userId
+    || entry?.UserId
+    || exhibitor?.userId
+    || exhibitor?.UserId
+    || exhibitor?._id
+    || exhibitor?.id
+  );
+  if (!id) throw new Error('An expo exhibitor record is missing its account ID.');
+  const boothData = entry?.Booths || entry?.booths || [entry?.Booth || entry?.booth].filter(Boolean);
+  const booths = (Array.isArray(boothData) ? boothData : [boothData]).map(booth => ({
+    id: toId(booth?.boothId || booth?.BoothId || booth?.boothID || booth?.BoothID || booth?._id || booth?.id),
+    number: String(booth?.boothNumber || booth?.BoothNumber || booth?.number || booth?.name || ''),
+    floorName: String(booth?.floorName || booth?.FloorName || '')
+  })).filter(booth => booth.id || booth.number);
+  const company = String(
+    entry?.companyName
+    || entry?.CompanyName
+    || exhibitor?.companyName
+    || exhibitor?.CompanyName
+    || exhibitor?.company
+    || exhibitor?.name
+    || exhibitor?.Name
+    || 'Exhibitor'
+  );
+  return {
+    ...exhibitor,
+    ...entry,
+    id,
+    userId: id,
+    company,
+    name: String(exhibitor?.name || exhibitor?.Name || company),
+    role: 'exhibitor',
+    walletBalance: exhibitor?.walletBalance ?? exhibitor?.WalletBalance ?? entry?.walletBalance ?? entry?.WalletBalance,
+    booths
+  };
+};
+
+const getExpoExhibitors = async expoId => {
+  const { data: response } = await authRequest('GET', attendeeResourcePath('expo-exhibitors', expoId));
+  const data = response?.data || response;
+  const exhibitors = Array.isArray(data)
+    ? data
+    : ['Exhibitors', 'Data', 'exhibitors', 'data']
+      .map(key => data?.[key])
+      .find(Array.isArray);
+  if (!Array.isArray(exhibitors)) {
+    throw new Error('The expo exhibitors response did not contain an exhibitor list.');
+  }
+  return { data: exhibitors.map(toExpoExhibitor) };
+};
+
 async function updateProfilePicture(file) {
   const formData = new FormData();
   formData.append('profilePicture', file);
@@ -102,7 +168,7 @@ export const attendeeApi = {
   deleteProfilePicture: () => authRequest('DELETE', PROFILE_PICTURE_DELETE_PATH),
   getActivitySummary: () => authRequest('GET', '/attendee/activity-summary'),
   getMyExpoRegistrations: () => authRequest('GET', '/attendee/my-expo-registrations'),
-  getExpoExhibitors: expoId => authRequest('GET', attendeeResourcePath('expo-exhibitors', expoId)),
+  getExpoExhibitors,
   getExhibitorProfile: exhibitorId => authRequest('GET', attendeeResourcePath('exhibitor-profile', exhibitorId)),
   getBoothDetails: boothId => authRequest('GET', attendeeResourcePath('booths', boothId)),
   getOrganizerPendingAttendees: () => organizerList('pending-attendees', 'Pending'),

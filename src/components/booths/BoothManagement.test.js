@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { boothApi } from '../../api/boothApi';
 import { exhibitorApi } from '../../api/exhibitorApi';
 import { floorApi } from '../../api/floorApi';
+import { walletLedger } from '../../api/walletLedger';
 import BoothManagement from './BoothManagement';
 
 jest.mock('../../context/AuthContext', () => ({ useAuth: jest.fn() }));
@@ -60,6 +61,7 @@ jest.mock('../../api/floorApi', () => ({
 }));
 
 beforeEach(() => {
+<<<<<<< HEAD
   exhibitorApi.getPublishedExpos.mockResolvedValue({ data: [] });
   exhibitorApi.getMyExpoApplications.mockResolvedValue({ data: [] });
   exhibitorApi.getAvailableExhibitorBooths.mockResolvedValue({
@@ -71,8 +73,22 @@ beforeEach(() => {
 });
 
 function renderBoothManagement(role, notify = jest.fn(), exhibitorStatus = 'Approved', exhibitorView = 'demo') {
+=======
+  localStorage.removeItem('eventsphere_wallet_ledger_v1');
+});
+
+const exhibitorUser = {
+  id: 'u2',
+  name: 'Demo Contact',
+  company: 'Nova Exhibitions',
+  role: 'exhibitor',
+  walletBalance: 10000
+};
+
+function renderBoothManagement(role, notify = jest.fn(), exhibitorStatus = 'Approved') {
+>>>>>>> 8f26f625b7f1d3d289ccce9e3c38ee86ff7801c4
   useAuth.mockReturnValue({
-    user: { id: 'u2', name: 'Demo Contact', company: 'Nova Exhibitions' }
+    user: exhibitorUser
   });
   if (role === 'exhibitor') {
     exhibitorApi.getMyApplication.mockResolvedValue({
@@ -329,6 +345,11 @@ test('approved exhibitor can complete a successful demo booth payment', async ()
         id: 'payment-1',
         bookingId: 'demo-booking-1',
         transactionId: 'DEMO-TXN-1',
+        eventId: 'e1',
+        eventName: 'Tech Expo 2026',
+        boothId: 'booth-a01',
+        boothNumber: 'A01',
+        floorName: 'Ground Floor',
         amount: 1200,
         status: 'Pending'
       },
@@ -349,9 +370,14 @@ test('approved exhibitor can complete a successful demo booth payment', async ()
         id: 'payment-1',
         bookingId: 'demo-booking-1',
         transactionId: 'DEMO-TXN-1',
+        eventId: 'e1',
+        eventName: 'Tech Expo 2026',
+        boothId: 'booth-a01',
+        boothNumber: 'A01',
+        floorName: 'Ground Floor',
         amount: 1200,
         status: 'Successful',
-        paymentMethod: 'Credit Card (Demo)'
+        paymentMethod: 'EventSphere Wallet (Demo)'
       },
       booth: {
         id: 'booth-a01',
@@ -370,19 +396,25 @@ test('approved exhibitor can complete a successful demo booth payment', async ()
   fireEvent.click(screen.getByRole('button', { name: /A01, Available/ }));
   const summary = screen.getByRole('dialog', { name: /Booking summary/ });
   expect(within(summary).getByText('Tech Expo 2026')).toBeInTheDocument();
-  expect(within(summary).getAllByText('$1,200')).toHaveLength(2);
-  fireEvent.click(within(summary).getByRole('button', { name: 'Proceed to Demo Payment' }));
+  expect(within(summary).getAllByText(/1,200/)).toHaveLength(2);
+  fireEvent.click(within(summary).getByRole('button', { name: 'Continue with wallet' }));
 
-  const payment = await screen.findByRole('dialog', { name: /Demo payment/ });
-  expect(within(payment).getAllByText(/DEMO PAYMENT/)).toHaveLength(2);
-  fireEvent.click(within(payment).getByRole('button', { name: 'Pay Now (Demo)' }));
+  const payment = await screen.findByRole('dialog', { name: /EventSphere wallet/ });
+  expect(within(payment).getByText(/no real money moves/i)).toBeInTheDocument();
+  fireEvent.click(within(payment).getByRole('button', { name: 'Pay from wallet' }));
 
   expect(await screen.findByText(/demo payment is successful/i)).toBeInTheDocument();
   expect(boothApi.beginDemoBooking).toHaveBeenCalledWith('floor-ground', 'booth-a01');
-  expect(boothApi.payDemoBooking).toHaveBeenCalledWith('demo-booking-1', {
-    paymentMethod: 'Credit Card (Demo)',
-    outcome: 'Successful'
-  });
+  expect(boothApi.payDemoBooking).toHaveBeenCalledWith('demo-booking-1', expect.objectContaining({
+    paymentMethod: 'EventSphere Wallet (Demo)',
+    outcome: 'Successful',
+    walletTransactionId: expect.any(String)
+  }));
+  expect(walletLedger.snapshot({
+    id: 'u2',
+    role: 'exhibitor',
+    walletBalance: 10000
+  }).balanceCents).toBe(880000);
   expect(screen.getByRole('button', { name: /A01, Booked/ })).toBeDisabled();
   expect(notify).toHaveBeenCalledWith('Demo payment successful. Booth A01 is booked.');
 });

@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   FiActivity, FiBell, FiCalendar, FiChevronDown, FiGrid, FiHelpCircle, FiHome, FiInbox,
   FiLogOut, FiMap, FiMapPin, FiMenu, FiMessageCircle, FiSearch, FiUsers, FiBarChart2,
-  FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiBookmark, FiBriefcase, FiSend, FiUpload, FiLayers,
+  FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiBookmark, FiBriefcase, FiSend, FiUpload, FiLayers, FiDollarSign,
   FiCheckCircle
 } from 'react-icons/fi';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -37,17 +37,22 @@ import ExpoApplicationManagement from '../components/expos/ExpoApplicationManage
 import OrganizerAnalytics from '../components/organizer/OrganizerAnalytics';
 import OrganizerInbox from '../components/organizer/OrganizerInbox';
 import SupportRequestManagement from '../components/organizer/SupportRequestManagement';
+import WalletPage, { WalletSummaryCard } from '../components/wallet/WalletPage';
 
-const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Expo Applications', 'expo-applications', FiInbox], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Allocated Booths', 'allocated-booths', FiCheckCircle], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Inbox', 'inbox', FiMessageCircle], ['Support requests', 'support-requests', FiHelpCircle], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
+const organizerNav = [['Overview', 'overview', FiHome], ['Wallet', 'wallet', FiDollarSign], ['Expos', 'expos', FiCalendar], ['Expo Applications', 'expo-applications', FiInbox], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Allocated Booths', 'allocated-booths', FiCheckCircle], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Inbox', 'inbox', FiMessageCircle], ['Support requests', 'support-requests', FiHelpCircle], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
 const roleConfig = {
   organizer: { title: 'Organizer', nav: organizerNav },
   exhibitor: {
     title: 'Exhibitor',
+<<<<<<< HEAD
     nav: [['Overview', 'overview', FiHome], ['My Expos', 'expos', FiCalendar], ['Booths', 'booths', FiMap], ['Messages', 'messages', FiMessageCircle], ['Payment History', 'payments', FiBriefcase], ['Company Profile', 'profile', FiBriefcase], ['Event updates', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]],
+=======
+    nav: [['Overview', 'overview', FiHome], ['Wallet', 'wallet', FiDollarSign], ['My Expos', 'expos', FiCalendar], ['Booths', 'booths', FiMap], ['Payment History', 'payments', FiBriefcase], ['Company Profile', 'profile', FiBriefcase], ['Event updates', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]],
+>>>>>>> 8f26f625b7f1d3d289ccce9e3c38ee86ff7801c4
   },
   attendee: {
     title: 'Attendee',
-    nav: [['Overview', 'overview', FiHome], ['Discover', 'discover', FiGrid], ['Exhibitors', 'directory', FiUsers], ['Schedule', 'schedule', FiCalendar], ['Bookmarks', 'bookmarks', FiBookmark], ['Notifications', 'notifications', FiBell], ['Feedback', 'feedback', FiHelpCircle]],
+    nav: [['Overview', 'overview', FiHome], ['Wallet', 'wallet', FiDollarSign], ['Discover', 'discover', FiGrid], ['Exhibitors', 'directory', FiUsers], ['Schedule', 'schedule', FiCalendar], ['Bookmarks', 'bookmarks', FiBookmark], ['Notifications', 'notifications', FiBell], ['Feedback', 'feedback', FiHelpCircle]],
   }
 };
 
@@ -256,9 +261,14 @@ export default function DashboardPage() {
         {notificationsError && <p className="events-status events-error" role="alert">{notificationsError} <button type="button" className="btn btn-outline-dark" onClick={() => setNotificationAttempt(attempt => attempt + 1)}>Retry</button></p>}
         <main className="dashboard-content">
           {module === 'overview' && <Overview role={user.role} user={user} />}
+<<<<<<< HEAD
           {module === 'expos' && (user.role === 'exhibitor'
             ? <ExhibitorExpoApplications notify={notify} />
             : <Expos role={user.role} notify={notify} />)}
+=======
+          {module === 'wallet' && <WalletPage />}
+          {module === 'expos' && <Expos role={user.role} notify={notify} />}
+>>>>>>> 8f26f625b7f1d3d289ccce9e3c38ee86ff7801c4
           {module === 'expo-applications' && isOrganizer(user.role) && <ExpoApplicationManagement notify={notify} />}
           {module === 'attendees' && isOrganizer(user.role) && <Attendees notify={notify} />}
           {module === 'floors' && isOrganizer(user.role) && <FloorManagement notify={notify} />}
@@ -341,6 +351,7 @@ function Overview({ role, user }) {
   return <>
     <PageHeading eyebrow={`${isOrganizer(role) ? 'Organizer' : role === 'exhibitor' ? 'Exhibitor' : 'Attendee'} workspace`} title={heading} />
     <div className="stat-grid">{cards.map(([title,value,note,Icon]) => <article className="stat-card" key={title}><div className="stat-icon"><Icon /></div><div><small>{title}</small><strong>{value}</strong><span>{note}</span></div></article>)}</div>
+    <WalletSummaryCard account={user} to={`/${role}/wallet`} />
     <div className="dashboard-grid">
       <section className="panel chart-panel"><div className="panel-head"><div><span>{isOrganizer(role) ? 'Events' : 'Performance'}</span><h3>{isOrganizer(role) ? 'Expos by status' : 'Expo engagement'}</h3></div>{!isOrganizer(role) && <select aria-label="Chart period"><option>Last 6 months</option><option>This year</option></select>}</div>
         {isOrganizer(role)

@@ -11,8 +11,9 @@ import PublicNav from '../../components/common/PublicNav';
 import { useAuth } from '../../context/AuthContext';
 import { attendeeApi } from '../../api/attendeeApi';
 import { formatMoney } from '../../utils/eventTickets';
+import WalletPage from '../../components/wallet/WalletPage';
 
-const sections = ['profile', 'bookings', 'tickets'];
+const sections = ['profile', 'bookings', 'tickets', 'wallet'];
 
 function formatDate(value) {
   if (!value) return 'Date to be announced';
@@ -81,7 +82,7 @@ export default function AttendeeAccountPage() {
   }, [activeSection]);
 
   useEffect(() => {
-    if (activeSection === 'profile') return undefined;
+    if (!['bookings', 'tickets'].includes(activeSection)) return undefined;
     let active = true;
     setLoading(true);
     setError('');
@@ -176,11 +177,13 @@ export default function AttendeeAccountPage() {
       <main className="account-page">
         <header className="account-heading">
           <span className="eyebrow">Your EventSphere account</span>
-          <h1>{activeSection === 'profile' ? 'My Profile' : activeSection === 'bookings' ? 'My Bookings' : 'My Tickets'}</h1>
-          <p>Keep your event plans and account details close at hand.</p>
+          <h1>{activeSection === 'profile' ? 'My Profile' : activeSection === 'bookings' ? 'My Bookings' : activeSection === 'tickets' ? 'My Tickets' : 'My Wallet'}</h1>
+          <p>{activeSection === 'wallet' ? 'Review your PKR balance, payments, refunds, and bills.' : 'Keep your event plans and account details close at hand.'}</p>
         </header>
 
         <AccountNavigation active={activeSection} />
+
+        {activeSection === 'wallet' && <WalletPage />}
 
         {activeSection === 'profile' && (
           <>
@@ -281,7 +284,7 @@ export default function AttendeeAccountPage() {
                       <p><FiCalendar /> {formatDate(booking.eventDate)} · {booking.eventTime || 'Time to be announced'}</p>
                       <p><FiMapPin /> {booking.eventLocation || 'Location to be announced'}</p>
                       <p>{booking.ticketType || 'Ticket'} · {booking.quantity || 1} {Number(booking.quantity) === 1 ? 'ticket' : 'tickets'}</p>
-                      {activeSection === 'tickets' && <p>Total paid: {formatMoney(booking.totalAmount, booking.currency || 'PKR')}</p>}
+                      {activeSection === 'tickets' && <p>Total paid: {formatMoney(booking.totalAmount, 'PKR')}</p>}
                     </div>
                   </div>
                   <div className="account-booking-meta">

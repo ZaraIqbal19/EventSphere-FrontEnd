@@ -5,6 +5,16 @@ import { mockApi } from './mockApi';
 const BASE = '/organizer';
 const toUiStatus = { draft: 'Planning', published: 'Published', completed: 'Completed', cancelled: 'Cancelled' };
 const toApiStatus = { Planning: 'draft', Published: 'published', Completed: 'completed', Cancelled: 'cancelled' };
+const idFrom = value => {
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  const id = value?.toHexString?.()
+    || value?.$oid
+    || value?._id
+    || value?.id
+    || value?.userId
+    || value?.UserId;
+  return id == null || id === value ? '' : idFrom(id);
+};
 
 const pad = n => String(n).padStart(2, '0');
 const splitDate = iso => {
@@ -21,7 +31,21 @@ const toExpo = (expo, extra = {}) => {
   const end = splitDate(expo.endDate);
   return {
     ...expo,
-    id: expo._id || expo.id,
+    id: idFrom(expo._id || expo.id),
+    organizerId: idFrom(
+      expo.organizerId
+      || expo.organizerID
+      || expo.OrganizerId
+      || expo.OrganizerID
+      || expo.organizer
+      || expo.Organizer
+      || expo.createdBy
+      || expo.CreatedBy
+      || expo.ownerId
+      || expo.OwnerId
+      || expo.userId
+      || expo.UserId
+    ),
     status: toUiStatus[String(expo.status).toLowerCase()] || expo.status,
     date: start.date,
     startTime: start.time,
@@ -118,11 +142,11 @@ const isAttendee = () =>
   JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role?.toLowerCase() === 'attendee';
 
 const fromAttendee = expo => {
-  const id = expo?._id ?? expo?.id ?? expo?.expoId ?? expo?.ExpoId ?? expo?.ExpoID ?? expo?.expoID;
-  if (id == null || !String(id).trim()) {
+  const id = idFrom(expo?._id ?? expo?.id ?? expo?.expoId ?? expo?.ExpoId ?? expo?.ExpoID ?? expo?.expoID);
+  if (!id.trim()) {
     throw new Error('The attendee expo response did not contain a valid expo ID.');
   }
-  return toExpo(expo, { id: String(id).trim() });
+  return toExpo(expo, { id: id.trim() });
 };
 
 const listAttendeeExpos = async endpoint => {

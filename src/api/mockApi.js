@@ -2,6 +2,7 @@ import * as core from '../mock-data/core';
 import { initialBooths, initialFloors } from '../mock-data/floorPlan';
 import { getEventImageUrl } from '../utils/eventAssets';
 import { getTicketTypes } from '../utils/eventTickets';
+import { walletLedger } from './walletLedger';
 
 const delay = (min = 20, max = 80) => new Promise(resolve => setTimeout(resolve, min + Math.random() * (max - min)));
 const pendingReservationMs = 15 * 60 * 1000;
@@ -174,7 +175,7 @@ function bookingRequest(method, data, id) {
       quantity,
       unitPrice: Number(ticketType.price),
       totalAmount: Number(ticketType.price) * quantity,
-      currency: event.currency || 'USD',
+      currency: event.currency || 'PKR',
       eventTitle: event.title,
       eventDate: event.date,
       eventTime: event.startTime || '',
@@ -362,8 +363,10 @@ function bookingCancellationRequest(bookingId) {
 }
 
 function exhibitorBoothPaymentRequest(method, data, bookingId) {
-  if (process.env.NODE_ENV === 'production' && method !== 'get') {
-    throw apiError(503, 'Demo payment processing is disabled in production builds.');
+  const walletDemoRequest = ['get', 'begin', 'cancel', 'refund'].includes(method)
+    || (method === 'pay' && data?.paymentMethod === 'EventSphere Wallet (Demo)');
+  if (process.env.NODE_ENV === 'production' && !walletDemoRequest) {
+    throw apiError(503, 'Only clearly labelled browser-local wallet demo payments are available.');
   }
   const sessionUser = requireSessionUser(['exhibitor']);
   const payments = stores.boothPayments();
@@ -415,7 +418,7 @@ function exhibitorBoothPaymentRequest(method, data, bookingId) {
       floorName: floor.name,
       boothSize: booth.size,
       amount: Number(booth.price),
-      currency: 'USD',
+      currency: 'PKR',
       paymentMethod: '',
       status: 'Pending',
       bookingStatus: 'Pending',
@@ -436,23 +439,49 @@ function exhibitorBoothPaymentRequest(method, data, bookingId) {
     return { data: { payment, booth: reservedBooth } };
   }
 
-  if (method === 'pay' || method === 'cancel') {
+  if (method === 'pay' || method === 'cancel' || method === 'refund') {
     const payment = payments.find(entry => (
       entry.bookingId === bookingId && entry.exhibitorId === sessionUser.id
     ));
     if (!payment) throw apiError(404, 'Demo booth booking not found.');
-    if (payment.status !== 'Pending') throw apiError(409, 'This demo payment is no longer pending.');
+    if (method === 'refund' && payment.status !== 'Successful') {
+      throw apiError(409, 'Only a successful booth payment can be refunded.');
+    }
+    if (method !== 'refund' && payment.status !== 'Pending') {
+      throw apiError(409, 'This demo payment is no longer pending.');
+    }
 
     const booths = stores.floorBooths();
     const booth = booths.find(entry => (
       entry.id === payment.boothId
       && entry.floorId === payment.floorId
-      && entry.bookingId === payment.bookingId
+      && (method === 'refund'
+        ? entry.status === 'Booked'
+        : entry.bookingId === payment.bookingId)
     ));
     if (!booth) throw apiError(409, 'The booth reservation is no longer active.');
 
     let updatedPayment;
-    if (method === 'cancel') {
+    if (method === 'refund') {
+      const refundTransaction = walletLedger.getTransaction(data?.walletTransactionId);
+      if (
+        !refundTransaction
+        || refundTransaction.type !== 'booth-refund'
+        || refundTransaction.reference !== `booth-refund:${payment.bookingId}`
+        || refundTransaction.status !== 'Pending'
+        || refundTransaction.totalCents !== Math.round(Number(payment.amount) * 100)
+      ) {
+        throw apiError(422, 'A matching pending wallet refund is required to release this booth.');
+      }
+      updatedPayment = {
+        ...payment,
+        status: 'Refunded',
+        bookingStatus: 'Cancelled',
+        refundTransactionId: refundTransaction.id,
+        refundedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+    } else if (method === 'cancel') {
       updatedPayment = {
         ...payment,
         status: 'Failed',
@@ -461,29 +490,42 @@ function exhibitorBoothPaymentRequest(method, data, bookingId) {
         updatedAt: new Date().toISOString()
       };
     } else {
-      const allowedMethods = ['Credit Card (Demo)', 'Debit Card (Demo)', 'Bank Transfer (Demo)'];
-      if (!allowedMethods.includes(data?.paymentMethod)) {
-        throw apiError(422, 'Choose one of the available demo payment methods.');
+      if (data?.paymentMethod !== 'EventSphere Wallet (Demo)') {
+        throw apiError(422, 'Use the EventSphere Wallet (Demo) payment method.');
       }
-      if (!['Successful', 'Failed'].includes(data?.outcome)) {
-        throw apiError(422, 'Choose a successful or failed demo payment outcome.');
+      if (data?.outcome !== 'Successful') {
+        throw apiError(422, 'Wallet demo payments must be confirmed as successful.');
       }
-      const successful = data.outcome === 'Successful';
+      const amountCents = Math.round(Number(payment.amount) * 100);
+      const walletTransaction = data.walletTransactionId
+        ? walletLedger.getTransaction(data.walletTransactionId)
+        : null;
+      if (amountCents > 0 && (
+        !walletTransaction
+        || walletTransaction.type !== 'booth-purchase'
+        || walletTransaction.reference !== `booth:${payment.bookingId}`
+        || walletTransaction.status !== 'Pending'
+        || walletTransaction.totalCents !== amountCents
+      )) {
+        throw apiError(422, 'A matching pending wallet transaction is required for this booth payment.');
+      }
       updatedPayment = {
         ...payment,
         paymentMethod: data.paymentMethod,
-        status: data.outcome,
-        bookingStatus: successful ? 'Confirmed' : 'Failed',
-        failureReason: successful ? '' : 'Simulated demo payment failure. No money was charged.',
-        paidAt: successful ? new Date().toISOString() : '',
+        status: 'Successful',
+        bookingStatus: 'Confirmed',
+        walletTransactionId: data.walletTransactionId || '',
+        failureReason: '',
+        paidAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
     }
 
     const successful = updatedPayment.status === 'Successful';
+    const refunded = updatedPayment.status === 'Refunded';
     const updatedBooth = {
       ...booth,
-      status: successful ? 'Booked' : 'Available',
+      status: refunded ? 'Available' : successful ? 'Booked' : 'Available',
       exhibitor: successful ? payment.company : ''
     };
     if (!successful) delete updatedBooth.bookingId;

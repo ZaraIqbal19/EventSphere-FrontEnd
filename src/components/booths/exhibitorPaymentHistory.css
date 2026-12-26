@@ -84,6 +84,11 @@
   background: #d9f3e3;
 }
 
+.payment-status-refunded {
+  color: #245b9e;
+  background: #dceaff;
+}
+
 .payment-status-failed {
   color: #a51f2b;
   background: #ffe0e2;
