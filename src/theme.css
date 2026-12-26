@@ -1272,6 +1272,23 @@ html[data-theme="dark"] .account-empty {
   background: #151e32;
 }
 
+html[data-theme="dark"] .attendee-shortcuts a {
+  color: #172033;
+  border-color: #d9deea;
+  background: #fff;
+}
+
+html[data-theme="dark"] .attendee-shortcuts a:hover {
+  color: #fff;
+  border-color: #51436d;
+  background: #51436d;
+}
+
+html[data-theme="dark"] .attendee-shortcuts a:focus-visible {
+  outline: 3px solid #d0b8f4;
+  outline-offset: 3px;
+}
+
 html[data-theme="dark"] .nav-profile-dropdown a,
 html[data-theme="dark"] .nav-profile-dropdown button,
 html[data-theme="dark"] .nav-profile-trigger {
