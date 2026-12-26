@@ -72,6 +72,9 @@ test('submits an expo application and updates its status in the list', async () 
   render(<ExhibitorExpoApplications notify={notify} />);
 
   fireEvent.click(await screen.findByRole('button', { name: 'Apply to exhibit' }));
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Available booth' }), {
+    target: { value: 'booth-1' }
+  });
   fireEvent.change(screen.getByLabelText('Message (optional)'), {
     target: { value: 'We need an A12 booth.' }
   });
@@ -79,10 +82,22 @@ test('submits an expo application and updates its status in the list', async () 
 
   await waitFor(() => expect(exhibitorApi.applyForExpo).toHaveBeenCalledWith({
     expoId: 'expo-1',
+    boothId: 'booth-1',
     message: 'We need an A12 booth.'
   }));
   expect(notify).toHaveBeenCalledWith('Expo application submitted.');
   expect(await screen.findByRole('button', { name: 'Application submitted' })).toBeInTheDocument();
+});
+
+test('requires an available booth before submitting an expo application', async () => {
+  exhibitorApi.getAvailableBooths.mockResolvedValue({ data: [] });
+  render(<ExhibitorExpoApplications notify={jest.fn()} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Apply to exhibit' }));
+
+  expect(await screen.findByText('No available booths are listed for this expo.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Submit application' })).toBeDisabled();
+  expect(exhibitorApi.applyForExpo).not.toHaveBeenCalled();
 });
 
 test('shows application details and submitted documents', async () => {

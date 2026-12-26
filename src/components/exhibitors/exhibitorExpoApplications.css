@@ -133,6 +133,16 @@
   font-size: 1rem;
 }
 
+.exhibitor-application-booth-select {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: var(--white);
+  color: var(--ink);
+}
+
 .exhibitor-application-detail-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

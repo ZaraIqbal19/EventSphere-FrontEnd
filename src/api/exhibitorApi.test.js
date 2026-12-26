@@ -198,7 +198,11 @@ test('connects exhibitor expo discovery, details, booths, applications and profi
   const booths = await exhibitorApi.getAvailableBooths('expo-1');
   const applications = await exhibitorApi.getMyExpoApplications();
   const completion = await exhibitorApi.getProfileCompletion();
-  await exhibitorApi.applyForExpo({ expoId: ' expo-1 ', message: '  We would like a booth.  ' });
+  await exhibitorApi.applyForExpo({
+    expoId: ' expo-1 ',
+    boothId: ' booth-1 ',
+    message: '  We would like a booth.  '
+  });
 
   expect(expos.data[0]).toMatchObject({ id: 'expo-1', title: 'Design Week' });
   expect(published.data[0].status).toBe('Published');
@@ -225,7 +229,15 @@ test('connects exhibitor expo discovery, details, booths, applications and profi
     ['POST', '/exhibitor/apply-expo']
   ]);
   expect(calls.every(call => call.authorization === 'Bearer live-token')).toBe(true);
-  expect(calls[7].body).toEqual({ expoId: 'expo-1', message: 'We would like a booth.' });
+  expect(calls[7].body).toEqual({
+    expoId: 'expo-1',
+    boothId: 'booth-1',
+    message: 'We would like a booth.'
+  });
+});
+
+test('requires expo and booth IDs when submitting an expo application', () => {
+  expect(() => exhibitorApi.applyForExpo({ expoId: 'expo-1' })).toThrow('A valid booth ID is required.');
 });
 
 test('connects exhibitor application status, withdrawal, document and pass endpoints', async () => {

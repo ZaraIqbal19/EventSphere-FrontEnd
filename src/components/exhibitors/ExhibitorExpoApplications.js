@@ -43,6 +43,11 @@ export default function ExhibitorExpoApplications({ notify }) {
   const [boothsError, setBoothsError] = useState('');
   const [applicationTarget, setApplicationTarget] = useState(null);
   const [applicationMessage, setApplicationMessage] = useState('');
+  const [applicationBooths, setApplicationBooths] = useState([]);
+  const [applicationBoothsLoading, setApplicationBoothsLoading] = useState(false);
+  const [applicationBoothsError, setApplicationBoothsError] = useState('');
+  const [applicationBoothAttempt, setApplicationBoothAttempt] = useState(0);
+  const [selectedBoothId, setSelectedBoothId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [withdrawalTarget, setWithdrawalTarget] = useState(null);
@@ -103,6 +108,31 @@ export default function ExhibitorExpoApplications({ notify }) {
   }, []);
 
   useEffect(loadApplications, [loadApplications, applicationReload]);
+
+  useEffect(() => {
+    if (!applicationTarget) return undefined;
+
+    let active = true;
+    setApplicationBooths([]);
+    setApplicationBoothsError('');
+    setSelectedBoothId('');
+    setApplicationBoothsLoading(true);
+
+    exhibitorApi.getAvailableBooths(applicationTarget.id)
+      .then(({ data }) => {
+        if (active) setApplicationBooths(data);
+      })
+      .catch(requestError => {
+        if (active) {
+          setApplicationBoothsError(requestError?.message || 'Available booths could not be loaded.');
+        }
+      })
+      .finally(() => {
+        if (active) setApplicationBoothsLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [applicationTarget, applicationBoothAttempt]);
 
   const openApplicationDetails = async application => {
     setSelectedApplication(application);
@@ -211,17 +241,19 @@ export default function ExhibitorExpoApplications({ notify }) {
 
   const submitApplication = async event => {
     event.preventDefault();
-    if (!applicationTarget || submitting) return;
+    if (!applicationTarget || !selectedBoothId || submitting) return;
     setSubmitting(true);
     setSubmitError('');
     try {
       await exhibitorApi.applyForExpo({
         expoId: applicationTarget.id,
+        boothId: selectedBoothId,
         message: applicationMessage
       });
       notify('Expo application submitted.');
       setApplicationTarget(null);
       setApplicationMessage('');
+      setSelectedBoothId('');
       setApplicationReload(value => value + 1);
     } catch (requestError) {
       setSubmitError(requestError?.message || 'Your expo application could not be submitted.');
@@ -238,6 +270,14 @@ export default function ExhibitorExpoApplications({ notify }) {
       : `${tabs.find(tab => tab.id === activeTab)?.label} applications`
     : isPassTab ? 'My exhibitor passes' : 'Explore expos';
   const activeTabLabel = tabs.find(tab => tab.id === activeTab)?.label;
+  const applicationBoothOptions = applicationBooths.filter(booth => booth.id);
+
+  const openApplication = expo => {
+    setApplicationTarget(expo);
+    setApplicationMessage('');
+    setSelectedBoothId('');
+    setSubmitError('');
+  };
 
   return (
     <section className="exhibitor-expo-page">
@@ -413,11 +453,7 @@ export default function ExhibitorExpoApplications({ notify }) {
                       type="button"
                       className="btn btn-dark"
                       disabled={Boolean(application) || applicationsLoading || Boolean(applicationsError)}
-                      onClick={() => {
-                        setApplicationTarget(expo);
-                        setApplicationMessage('');
-                        setSubmitError('');
-                      }}
+                      onClick={() => openApplication(expo)}
                     >
                       {application ? 'Application submitted' : 'Apply to exhibit'}
                     </button>
@@ -464,11 +500,7 @@ export default function ExhibitorExpoApplications({ notify }) {
                   type="button"
                   className="btn btn-dark"
                   disabled={Boolean(applicationByExpo.get(selectedExpo.id)) || applicationsLoading || Boolean(applicationsError)}
-                  onClick={() => {
-                    setApplicationTarget(selectedExpo);
-                    setApplicationMessage('');
-                    setSubmitError('');
-                  }}
+                  onClick={() => openApplication(selectedExpo)}
                 >
                   {applicationByExpo.has(selectedExpo.id) ? 'Application submitted' : 'Apply to exhibit'}
                 </button>
@@ -531,6 +563,41 @@ export default function ExhibitorExpoApplications({ notify }) {
               <button type="button" aria-label="Close application form" disabled={submitting} onClick={() => setApplicationTarget(null)}>×</button>
             </div>
             <p>Send your application to the expo organizer. You can include an optional message.</p>
+            <label className="full">Available booth
+              <select
+                className="exhibitor-application-booth-select"
+                required
+                value={selectedBoothId}
+                disabled={applicationBoothsLoading || Boolean(applicationBoothsError) || applicationBoothOptions.length === 0}
+                onChange={event => setSelectedBoothId(event.target.value)}
+              >
+                <option value="">Select a booth</option>
+                {applicationBoothOptions.map((booth, index) => (
+                  <option key={booth.id} value={booth.id}>
+                    {booth.number || `Booth ${index + 1}`}
+                    {booth.size ? ` · ${booth.size}` : ''}
+                    {booth.price != null ? ` · ${Number(booth.price).toLocaleString()} ${booth.currency || 'PKR'}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {applicationBoothsLoading && <p role="status">Loading available booths…</p>}
+            {applicationBoothsError && (
+              <div>
+                <p className="events-status events-error" role="alert">{applicationBoothsError}</p>
+                <button
+                  type="button"
+                  className="btn btn-light"
+                  disabled={submitting}
+                  onClick={() => setApplicationBoothAttempt(attempt => attempt + 1)}
+                >
+                  Retry loading booths
+                </button>
+              </div>
+            )}
+            {!applicationBoothsLoading && !applicationBoothsError && applicationBoothOptions.length === 0 && (
+              <p role="status">No available booths are listed for this expo.</p>
+            )}
             <label className="full">Message (optional)
               <textarea
                 maxLength={1000}
@@ -542,7 +609,11 @@ export default function ExhibitorExpoApplications({ notify }) {
             {submitError && <p className="events-status events-error" role="alert">{submitError}</p>}
             <div className="dialog-actions">
               <button type="button" className="btn btn-light" disabled={submitting} onClick={() => setApplicationTarget(null)}>Cancel</button>
-              <button type="submit" className="btn btn-dark" disabled={submitting}>
+              <button
+                type="submit"
+                className="btn btn-dark"
+                disabled={submitting || applicationBoothsLoading || Boolean(applicationBoothsError) || !selectedBoothId}
+              >
                 {submitting ? 'Submitting…' : 'Submit application'}
               </button>
             </div>

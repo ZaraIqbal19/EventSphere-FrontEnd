@@ -620,9 +620,11 @@ export const exhibitorApi = {
   getDraftExpos: () => getExpoList('draft-expos'),
   getExpoDetails,
   getAvailableBooths,
-  applyForExpo: ({ expoId, message }) => {
+  applyForExpo: ({ expoId, boothId, message }) => {
     const body = { expoId: String(expoId || '').trim() };
     if (!body.expoId) throw new Error('A valid expo ID is required.');
+    body.boothId = String(boothId || '').trim();
+    if (!body.boothId) throw new Error('A valid booth ID is required.');
     if (message && String(message).trim()) {
       body.message = String(message).trim();
       if (body.message.length > 1000) throw new Error('The expo application message cannot exceed 1000 characters.');
