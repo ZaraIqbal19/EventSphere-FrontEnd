@@ -974,6 +974,12 @@ html[data-theme="dark"] .contact-form-status {
   font-weight: 700;
 }
 
+.attendee-shortcuts a,
+.attendee-shortcuts a:hover,
+.attendee-shortcuts a:focus-visible {
+  text-decoration: none !important;
+}
+
 .attendee-shortcuts a:hover {
   color: var(--green);
   border-color: var(--green);
