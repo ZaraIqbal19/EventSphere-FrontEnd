@@ -11,6 +11,7 @@ import { expoApi } from '../../api/expoApi';
 import { downloadDemoPaymentReceipt } from '../../utils/demoPaymentReceipt';
 import './boothManagement.css';
 import ExpoBoothManagement from './ExpoBoothManagement';
+import ExhibitorBoothManagement from './ExhibitorBoothManagement';
 
 const boothStatuses = ['Available', 'Reserved', 'Booked', 'Unavailable'];
 
@@ -61,8 +62,25 @@ function getBulkBoothDefaults(booths) {
 }
 
 export default function BoothManagement({ role, notify }) {
+  if (role === 'exhibitor') return <ExhibitorBoothWorkspace notify={notify} />;
   if (role !== 'organizer') return <BoothManagementContent role={role} notify={notify} />;
   return <OrganizerBoothManagement notify={notify} />;
+}
+
+function ExhibitorBoothWorkspace({ notify }) {
+  const [view, setView] = useState('live');
+  return <>
+    <div className="organizer-booth-tabs" role="tablist" aria-label="Exhibitor booth sections">
+      <button type="button" role="tab" aria-selected={view === 'live'} className={view === 'live' ? 'active' : ''} onClick={() => setView('live')}>Live booth selection</button>
+      <button type="button" role="tab" aria-selected={view === 'demo'} className={view === 'demo' ? 'active' : ''} onClick={() => setView('demo')}>Demo booking preview</button>
+    </div>
+    {view === 'live'
+      ? <ExhibitorBoothManagement notify={notify} />
+      : <>
+        <p className="exhibitor-demo-booth-note">Preview only: this legacy demo uses browser sample data and does not reserve a live booth.</p>
+        <BoothManagementContent role="exhibitor" notify={notify} />
+      </>}
+  </>;
 }
 
 function OrganizerBoothManagement({ notify }) {

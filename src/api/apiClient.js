@@ -2,7 +2,7 @@ const TOKEN_KEY = 'eventsphere_token';
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 
-export const send = async (method, path, body, token) => {
+export const send = async (method, path, body, token, responseType = 'json') => {
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const res = await fetch(`${process.env.REACT_APP_API_URL}${path}`, {
     method,
@@ -13,13 +13,15 @@ export const send = async (method, path, body, token) => {
     credentials: 'include',
     body: body ? (isFormData ? body : JSON.stringify(body)) : undefined
   });
-  const data = await res.json().catch(() => ({}));
+  const data = res.ok && responseType === 'blob'
+    ? await res.blob()
+    : await res.json().catch(() => ({}));
   if (!res.ok) {
     const error = new Error(data.Errors?.join(', ') || data.Message || 'Request failed');
     error.status = res.status;
     throw error;
   }
-  return { data };
+  return { data, ...(responseType === 'blob' && { headers: res.headers }) };
 };
 
 const endSession = () => {
@@ -53,12 +55,12 @@ const refreshToken = failedToken => {
   return refreshing;
 };
 
-export const authRequest = async (method, path, body) => {
+export const authRequest = async (method, path, body, responseType = 'json') => {
   const token = getToken();
   try {
-    return await send(method, path, body, token);
+    return await send(method, path, body, token, responseType);
   } catch (error) {
     if (error.status !== 401 || !token) throw error;
-    return send(method, path, body, await refreshToken(token));
+    return send(method, path, body, await refreshToken(token), responseType);
   }
 };

@@ -10,7 +10,7 @@ EventSphere is a complete React frontend for organizers, exhibitors and attendee
 | Exhibitor | exhibitor@eventsphere.com | Exhibitor@123 |
 | Attendee | attendee@eventsphere.com | Attendee@123 |
 
-The organizer dashboard includes event management, attendee search and check-in, floor and booth management, exhibitor approvals, agenda management, analytics, in-app announcements, notifications and feedback. Organizers can manage floors and booths; approved exhibitors can book available booths through the clearly labelled demo payment flow. Announcements are saved to the local demo notification feed; they do not send email or SMS.
+The organizer dashboard includes event management, attendee search and check-in, floor and booth management, exhibitor approvals, agenda management, analytics, in-app announcements, notifications and feedback. Approved exhibitors can select available live expo booths; the separate, clearly labelled demo booking preview uses browser-only sample data. Announcements are saved to the local demo notification feed; they do not send email or SMS.
 
 Organizer floor management is available at `/organizer/floors` and uses the authenticated `/organizer/create-floor`, `/organizer/get-floors`, `/organizer/get-floor/:id`, `/organizer/update-floor/:id`, and `/organizer/delete-floor/:id` endpoints. Floor creation submits only `floorName` and `description`; new floors start at 30 booths. The fetched floor list displays the API's floor name, description, maximum booth capacity, allocated booth count, the owning organizer's name, and creation/update times. Floors with booths cannot be deleted until those booths are removed.
 
@@ -44,6 +44,14 @@ The dashboard notification center uses the authenticated list, unread, mark-read
 
 Exhibitors can manage products and services through `GET /exhibitor/get-products`, `POST /exhibitor/add-products`, `PUT /exhibitor/update-products/:productId`, and `DELETE /exhibitor/delete-product/:productId`. Booth staff management uses `GET /exhibitor/get-staff`, `POST /exhibitor/add-staff`, `PUT /exhibitor/update-staff/:staffId`, and `DELETE /exhibitor/delete-staff/:staffId`.
 
+These product and staff forms are available from the exhibitor **Company Profile** page. The exhibitor **Messages** page uses `GET /exhibitor/messages?box=inbox|sent&page=1&limit=20` for paginated message history and `POST /exhibitor/send-message` to contact organizers with a subject and body.
+
+The exhibitor **My Expos** page uses authenticated `GET /exhibitor/expos`, `/exhibitor/published-expos`, `/exhibitor/draft-expos`, `/exhibitor/expo-details/:expoId`, `/exhibitor/expo-details/:expoId/available-booths`, `/exhibitor/my-expos`, and `POST /exhibitor/apply-expo` endpoints. Exhibitors can view expo details and booth availability, submit an optional application message, and review application status. The Company Profile page displays the completion percentage from `GET /exhibitor/profile-completion-record`.
+
+The exhibitor My Expos page also loads approved, rejected, and withdrawn applications from `/exhibitor/my-approved-expos`, `/exhibitor/my-rejected-expos`, and `/exhibitor/my-withdraw-expos`. Pending applications can be withdrawn through `PUT /exhibitor/withdraw-expos/:applicationId` after confirmation, and application details/documents use `/exhibitor/my-expo-details/:applicationId`, `/exhibitor/submit-documents/:applicationId`, and `/exhibitor/get-submitted-documents/:applicationId`. Document uploads use the backend's `file` multipart field and accept PDF, PNG, or JPG files up to 5 MB. Approved passes load from `/exhibitor/mypass` and can be downloaded in PDF, JPG, PNG, QR, or DOCX format from `/exhibitor/download-pass/:applicationId`.
+
+Live exhibitor booth management uses `/exhibitor/expos/available-booths/:expoId` and `/exhibitor/mybooths`; approved exhibitors can select a booth through `POST /exhibitor/select-booth/:boothId`. The booth owner may update only the display title, description, website, and contact email through `PUT /exhibitor/update-booth/:boothId`; booth number, size, price, and assignment remain organizer-controlled.
+
 Attendee event discovery uses `GET /attendee/expos` for the event list, `GET /attendee/upcoming-expos` for the dashboard's upcoming events, and `GET /attendee/expos/:expoId` for event details. Event-detail registration uses authenticated `POST /attendee/register-expo/:expoId`, and cancellation uses authenticated `DELETE /attendee/cancel-expo-registration/:expoId`.
 
 ### Account security
@@ -56,7 +64,7 @@ Most domain service modules use `src/mock-data` and `src/api/mockApi.js`; mock C
 
 ### Exhibitor booth demo payments
 
-An exhibitor must have an approved exhibitor application to start a booth booking. The booking flow stores a pending demo payment and temporarily reserves the booth. In the demo checkout, choose Credit Card (Demo), Debit Card (Demo), or Bank Transfer (Demo), then select a simulated success or failure. Success confirms the booking and marks the booth Booked; failure releases it. Exhibitors can review their transaction history and download a clearly labelled demo receipt from **Payment History**. No card/bank credentials are requested, no payment service is contacted, and no money moves. These records are browser-local mock data, not database records.
+The **Demo booking preview** tab preserves the browser-only checkout example and is separate from live booth selection. It stores pending demo payments and temporary reservations in local sample data; simulated success/failure does not contact a payment service or move money. Exhibitors can review these demo records and download clearly labelled receipts from **Payment History**. No card/bank credentials are requested, and these demo records are not database records.
 
 ### Ticket registration and demo payments
 

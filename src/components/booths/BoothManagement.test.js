@@ -37,7 +37,15 @@ jest.mock('../../api/exhibitorApi', () => ({
     }),
     getMyApplication: jest.fn().mockResolvedValue({
       data: { id: 'x1', company: 'Nova Exhibitions', status: 'Approved' }
-    })
+    }),
+    getPublishedExpos: jest.fn().mockResolvedValue({ data: [] }),
+    getMyExpoApplications: jest.fn().mockResolvedValue({ data: [] }),
+    getAvailableExhibitorBooths: jest.fn().mockResolvedValue({
+      data: { expo: null, floorPlan: null, booths: [] }
+    }),
+    getMyAssignedBooths: jest.fn().mockResolvedValue({ data: [] }),
+    selectExhibitorBooth: jest.fn().mockResolvedValue({ data: { Message: 'Booth reserved' } }),
+    updateExhibitorBooth: jest.fn().mockResolvedValue({ data: { Message: 'Updated' } })
   }
 }));
 
@@ -51,7 +59,18 @@ jest.mock('../../api/floorApi', () => ({
   }
 }));
 
-function renderBoothManagement(role, notify = jest.fn(), exhibitorStatus = 'Approved') {
+beforeEach(() => {
+  exhibitorApi.getPublishedExpos.mockResolvedValue({ data: [] });
+  exhibitorApi.getMyExpoApplications.mockResolvedValue({ data: [] });
+  exhibitorApi.getAvailableExhibitorBooths.mockResolvedValue({
+    data: { expo: null, floorPlan: null, booths: [] }
+  });
+  exhibitorApi.getMyAssignedBooths.mockResolvedValue({ data: [] });
+  exhibitorApi.selectExhibitorBooth.mockResolvedValue({ data: { Message: 'Booth reserved' } });
+  exhibitorApi.updateExhibitorBooth.mockResolvedValue({ data: { Message: 'Updated' } });
+});
+
+function renderBoothManagement(role, notify = jest.fn(), exhibitorStatus = 'Approved', exhibitorView = 'demo') {
   useAuth.mockReturnValue({
     user: { id: 'u2', name: 'Demo Contact', company: 'Nova Exhibitions' }
   });
@@ -67,6 +86,9 @@ function renderBoothManagement(role, notify = jest.fn(), exhibitorStatus = 'Appr
       </BoothFloorProvider>
     </MemoryRouter>
   );
+  if (role === 'exhibitor' && exhibitorView === 'demo') {
+    fireEvent.click(screen.getByRole('tab', { name: 'Demo booking preview' }));
+  }
   return notify;
 }
 
@@ -232,7 +254,7 @@ test('organizer can add multiple sequential booths and duplicate numbers are blo
   expect(notify).toHaveBeenCalledWith('2 booths added to Ground Floor.');
 });
 
-test('exhibitor can view booth statuses but not floor management controls', async () => {
+test('demo booking preview remains available without exposing organizer floor controls', async () => {
   renderBoothManagement('exhibitor');
 
   await waitFor(() => expect(screen.getByRole('button', { name: /A01, Available/ })).toBeEnabled());
@@ -240,6 +262,60 @@ test('exhibitor can view booth statuses but not floor management controls', asyn
   expect(screen.queryByRole('button', { name: 'Add Floor' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Edit .*Floor/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Delete .*Floor/ })).not.toBeInTheDocument();
+});
+
+test('exhibitor selects a live booth only after an approved application', async () => {
+  const notify = jest.fn();
+  exhibitorApi.getPublishedExpos.mockResolvedValue({
+    data: [{ id: 'expo-1', title: 'Design Week', status: 'Published', location: 'Lahore' }]
+  });
+  exhibitorApi.getMyExpoApplications.mockResolvedValue({
+    data: [{ id: 'application-1', expoId: 'expo-1', title: 'Design Week', status: 'approved' }]
+  });
+  exhibitorApi.getAvailableExhibitorBooths.mockResolvedValue({
+    data: {
+      expo: { id: 'expo-1', title: 'Design Week' },
+      floorPlan: { width: 500 },
+      booths: [{ id: 'booth-1', expoId: 'expo-1', number: 'A12', size: '3m x 3m', price: 2500 }]
+    }
+  });
+  renderBoothManagement('exhibitor', notify, 'Approved', 'live');
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Select booth' }));
+
+  await waitFor(() => expect(exhibitorApi.selectExhibitorBooth).toHaveBeenCalledWith('booth-1'));
+  expect(notify).toHaveBeenCalledWith('Booth A12 selected.');
+  expect(exhibitorApi.getAvailableExhibitorBooths).toHaveBeenCalledWith('expo-1');
+});
+
+test('exhibitor updates only assigned booth display information', async () => {
+  exhibitorApi.getPublishedExpos.mockResolvedValue({
+    data: [{ id: 'expo-1', title: 'Design Week', status: 'Published' }]
+  });
+  exhibitorApi.getMyExpoApplications.mockResolvedValue({
+    data: [{ id: 'application-1', expoId: 'expo-1', title: 'Design Week', status: 'approved' }]
+  });
+  exhibitorApi.getMyAssignedBooths.mockResolvedValue({
+    data: [{
+      id: 'booth-1',
+      expoId: 'expo-1',
+      expoTitle: 'Design Week',
+      number: 'A12',
+      size: '3m x 3m',
+      price: 2500,
+      display: { title: 'Northstar' }
+    }]
+  });
+  renderBoothManagement('exhibitor', jest.fn(), 'Approved', 'live');
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit display information' }));
+  const dialog = screen.getByRole('dialog', { name: 'Booth A12 display information' });
+  fireEvent.change(within(dialog).getByLabelText('Display title'), { target: { value: 'Northstar Events' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save display information' }));
+
+  await waitFor(() => expect(exhibitorApi.updateExhibitorBooth).toHaveBeenCalledWith('booth-1', {
+    title: 'Northstar Events'
+  }));
 });
 
 test('approved exhibitor can complete a successful demo booth payment', async () => {

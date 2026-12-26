@@ -504,6 +504,9 @@ test('loads and saves the exhibitor company profile using supported API fields',
       description: 'Event production',
     }
   });
+  jest.spyOn(exhibitorApi, 'getProfileCompletion').mockResolvedValue({
+    data: { percentage: 80, missingFields: ['website'] }
+  });
   const updateCompanyDetails = jest.spyOn(exhibitorApi, 'updateCompanyDetails').mockResolvedValue({ data: {} });
   jest.spyOn(exhibitorApi, 'getProducts').mockResolvedValue({ data: [] });
   jest.spyOn(exhibitorApi, 'getStaff').mockResolvedValue({ data: [] });
@@ -526,6 +529,7 @@ test('loads and saves the exhibitor company profile using supported API fields',
   );
 
   expect(await screen.findByDisplayValue('Northstar Events')).toBeInTheDocument();
+  expect(await screen.findByRole('progressbar', { name: 'Profile 80% complete' })).toHaveValue(80);
   expect(getCompanyDetails).toHaveBeenCalledTimes(1);
   fireEvent.change(screen.getByLabelText('Company description'), { target: { value: 'Lighting systems for events' } });
   fireEvent.submit(screen.getByRole('button', { name: 'Save changes' }).closest('form'));

@@ -30,6 +30,8 @@ import AllocatedBooths from '../components/booths/AllocatedBooths';
 import FloorManagement from '../components/booths/FloorManagement';
 import ExhibitorPaymentHistory from '../components/booths/ExhibitorPaymentHistory';
 import ExhibitorManagement from '../components/exhibitors/ExhibitorManagement';
+import ExhibitorExpoApplications from '../components/exhibitors/ExhibitorExpoApplications';
+import ExhibitorMessages from '../components/exhibitors/ExhibitorMessages';
 import AttendeeAccountManagement from '../components/attendees/AttendeeAccountManagement';
 import ExpoApplicationManagement from '../components/expos/ExpoApplicationManagement';
 import OrganizerAnalytics from '../components/organizer/OrganizerAnalytics';
@@ -41,7 +43,7 @@ const roleConfig = {
   organizer: { title: 'Organizer', nav: organizerNav },
   exhibitor: {
     title: 'Exhibitor',
-    nav: [['Overview', 'overview', FiHome], ['My Expos', 'expos', FiCalendar], ['Booths', 'booths', FiMap], ['Payment History', 'payments', FiBriefcase], ['Company Profile', 'profile', FiBriefcase], ['Event updates', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]],
+    nav: [['Overview', 'overview', FiHome], ['My Expos', 'expos', FiCalendar], ['Booths', 'booths', FiMap], ['Messages', 'messages', FiMessageCircle], ['Payment History', 'payments', FiBriefcase], ['Company Profile', 'profile', FiBriefcase], ['Event updates', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]],
   },
   attendee: {
     title: 'Attendee',
@@ -254,13 +256,16 @@ export default function DashboardPage() {
         {notificationsError && <p className="events-status events-error" role="alert">{notificationsError} <button type="button" className="btn btn-outline-dark" onClick={() => setNotificationAttempt(attempt => attempt + 1)}>Retry</button></p>}
         <main className="dashboard-content">
           {module === 'overview' && <Overview role={user.role} user={user} />}
-          {module === 'expos' && <Expos role={user.role} notify={notify} />}
+          {module === 'expos' && (user.role === 'exhibitor'
+            ? <ExhibitorExpoApplications notify={notify} />
+            : <Expos role={user.role} notify={notify} />)}
           {module === 'expo-applications' && isOrganizer(user.role) && <ExpoApplicationManagement notify={notify} />}
           {module === 'attendees' && isOrganizer(user.role) && <Attendees notify={notify} />}
           {module === 'floors' && isOrganizer(user.role) && <FloorManagement notify={notify} />}
           {module === 'booths' && <BoothManagement role={user.role} notify={notify} />}
           {module === 'allocated-booths' && isOrganizer(user.role) && <AllocatedBooths notify={notify} />}
           {module === 'payments' && user.role === 'exhibitor' && <ExhibitorPaymentHistory />}
+          {module === 'messages' && user.role === 'exhibitor' && <ExhibitorMessages notify={notify} />}
           {module === 'exhibitors' && isOrganizer(user.role) && <ExhibitorManagement notify={notify} />}
           {module === 'schedule' && <Schedule role={user.role} notify={notify} />}
           {module === 'analytics' && (isOrganizer(user.role) ? <OrganizerAnalytics /> : <Analytics />)}
@@ -1060,6 +1065,10 @@ function ExhibitorProfile({user,updateUser,notify}) {
   const [savingProfile,setSavingProfile]=useState(false);
   const [profileError,setProfileError]=useState('');
   const [companyDetailsError,setCompanyDetailsError]=useState('');
+  const [profileCompletion,setProfileCompletion]=useState(null);
+  const [profileCompletionError,setProfileCompletionError]=useState('');
+  const [profileCompletionLoading,setProfileCompletionLoading]=useState(true);
+  const [profileCompletionAttempt,setProfileCompletionAttempt]=useState(0);
   const [changeEmailOpen,setChangeEmailOpen]=useState(false);
   const logoInput=useRef(null);
   const companyDetailsLoaded=useRef(false);
@@ -1115,6 +1124,24 @@ function ExhibitorProfile({user,updateUser,notify}) {
       active = false;
     };
   }, []);
+  useEffect(() => {
+    let active = true;
+    setProfileCompletionLoading(true);
+    setProfileCompletionError('');
+    exhibitorApi.getProfileCompletion()
+      .then(({data}) => {
+        if (active) setProfileCompletion(data);
+      })
+      .catch(error => {
+        if (active) setProfileCompletionError(error?.message || 'Profile completion could not be loaded.');
+      })
+      .finally(() => {
+        if (active) setProfileCompletionLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [profileCompletionAttempt]);
   const initials=form.companyName.trim().slice(0,2).toUpperCase()||'CO';
   const uploadLogo=async event=>{
     const file=event.target.files?.[0];
@@ -1136,6 +1163,7 @@ function ExhibitorProfile({user,updateUser,notify}) {
       if(!imageUrl)throw new Error('The logo upload response did not include an image URL.');
       setLogo(imageUrl);
       updateUser({logo:{url:imageUrl}});
+      setProfileCompletionAttempt(attempt=>attempt+1);
       notify('Company logo uploaded');
     }catch(error){
       setLogoError(error.message||'Company logo could not be uploaded.');
@@ -1149,6 +1177,7 @@ function ExhibitorProfile({user,updateUser,notify}) {
       await exhibitorApi.deleteCompanyLogo();
       setLogo('');
       updateUser({logo:null});
+      setProfileCompletionAttempt(attempt=>attempt+1);
       notify('Company logo removed');
     }catch(error){
       setLogoError(error.message||'Company logo could not be removed.');
@@ -1184,6 +1213,7 @@ function ExhibitorProfile({user,updateUser,notify}) {
         contactPhone:form.contactPhone.trim(),
         address:form.address.trim()
       });
+      setProfileCompletionAttempt(attempt=>attempt+1);
       notify('Company profile updated');
     }catch(error){
       setProfileError(error?.message||'Company profile could not be updated.');
@@ -1193,6 +1223,27 @@ function ExhibitorProfile({user,updateUser,notify}) {
   };
   return <>
     <PageHeading eyebrow="Exhibitor account" title="Company profile" />
+    <section className="panel exhibitor-profile-completion" aria-label="Company profile completion">
+      <div className="exhibitor-profile-completion-heading">
+        <div><span className="eyebrow">Profile checklist</span><h3>Profile completion</h3></div>
+        {profileCompletion && <strong>{profileCompletion.percentage}%</strong>}
+      </div>
+      {profileCompletionLoading
+        ? <p role="status">Checking profile completion…</p>
+        : profileCompletionError
+          ? <p className="events-status events-error" role="alert">
+            {profileCompletionError}
+            <button type="button" className="btn btn-outline-dark" onClick={() => setProfileCompletionAttempt(attempt=>attempt+1)}>Retry</button>
+          </p>
+          : profileCompletion && <>
+            <progress max="100" value={profileCompletion.percentage} aria-label={`Profile ${profileCompletion.percentage}% complete`} />
+            {profileCompletion.missingFields.length > 0 && <p>
+              Still needed: {profileCompletion.missingFields.map(field =>
+                typeof field === 'string' ? field : field.label || field.name || 'Additional information'
+              ).join(', ')}
+            </p>}
+          </>}
+    </section>
     <form className="profile-layout" onSubmit={save}>
       <aside className="profile-card panel">
         <div className="profile-logo">{logo?<img src={logo} alt={`Logo for ${form.companyName}`}/>:initials}</div>

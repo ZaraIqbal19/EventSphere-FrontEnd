@@ -1,0 +1,146 @@
+.exhibitor-live-booths {
+  display: grid;
+  gap: 20px;
+}
+
+.exhibitor-live-booths .booth-page-heading {
+  margin-bottom: 0;
+}
+
+.exhibitor-live-booth-selector {
+  display: grid;
+  grid-template-columns: minmax(180px, .5fr) minmax(240px, 1fr);
+  align-items: center;
+  gap: 10px 16px;
+  padding: 18px;
+}
+
+.exhibitor-live-booth-selector label {
+  font-weight: 750;
+}
+
+.exhibitor-live-booth-selector select {
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--white);
+  color: var(--ink);
+}
+
+.exhibitor-live-booth-selector p {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: .84rem;
+}
+
+.exhibitor-live-booth-notice,
+.exhibitor-demo-booth-note {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px 15px;
+  background: var(--soft);
+  color: var(--muted);
+}
+
+.exhibitor-live-booth-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 14px;
+}
+
+.exhibitor-live-booth-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px;
+}
+
+.exhibitor-live-booth-card h2 {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.25rem;
+}
+
+.exhibitor-live-booth-card h3,
+.exhibitor-live-booth-card p {
+  margin: 0;
+}
+
+.exhibitor-live-booth-card > a {
+  overflow-wrap: anywhere;
+}
+
+.exhibitor-live-booth-card > .btn {
+  margin-top: auto;
+}
+
+.exhibitor-live-booth-card-heading {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.exhibitor-live-booth-meta {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+.exhibitor-live-booth-meta span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.exhibitor-live-booth-meta strong {
+  color: var(--ink);
+}
+
+.exhibitor-assigned-booths .section-heading {
+  margin-bottom: 14px;
+}
+
+.exhibitor-assigned-booths .section-heading h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.8rem;
+}
+
+.exhibitor-live-booth-empty {
+  padding: 34px 20px;
+}
+
+.exhibitor-live-booth-empty h2 {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+.exhibitor-live-booth-empty p {
+  margin-bottom: 0;
+}
+
+@media (max-width: 600px) {
+  .exhibitor-live-booth-selector {
+    grid-template-columns: 1fr;
+  }
+
+  .exhibitor-live-booth-selector p {
+    grid-column: 1;
+  }
+
+  .exhibitor-live-booth-card {
+    padding: 15px;
+  }
+}

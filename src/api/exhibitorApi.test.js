@@ -5,6 +5,12 @@ const jsonResponse = data => ({
   status: 200,
   json: async () => data
 });
+const binaryResponse = data => ({
+  ok: true,
+  status: 200,
+  blob: async () => data,
+  headers: { get: name => name.toLowerCase() === 'content-disposition' ? 'attachment; filename="pass.pdf"' : null }
+});
 const getPath = url => String(url).replace('https://event-sphere-backend-mauve.vercel.app', '');
 
 beforeEach(() => {
@@ -90,6 +96,51 @@ test('loads and manages products and booth staff through deployed exhibitor endp
   ]);
 });
 
+test('loads paginated exhibitor messages and sends a message to organizers', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
+    if (options.method === 'POST') return jsonResponse({ Message: 'Message sent', MessageId: 'message-2' });
+    return jsonResponse({
+      Page: 2,
+      Limit: 10,
+      Box: 'sent',
+      Total: 12,
+      Unread: 3,
+      Messages: [{
+        _id: 'message-1',
+        subject: 'Booth information',
+        body: 'Please confirm the setup time.',
+        otherName: 'Organizer',
+        otherRole: 'Admin',
+        createdAt: '2026-10-12T10:00:00.000Z',
+        readAt: null
+      }]
+    });
+  });
+
+  const result = await exhibitorApi.getMessages({ box: 'sent', page: 2, limit: 10 });
+  await exhibitorApi.sendMessage({ subject: '  Booth help  ', body: '  Please contact me.  ' });
+
+  expect(result.data[0]).toMatchObject({
+    id: 'message-1',
+    subject: 'Booth information',
+    body: 'Please confirm the setup time.',
+    otherName: 'Organizer'
+  });
+  expect(result.pagination).toEqual({ box: 'sent', page: 2, limit: 10, total: 12, unread: 3 });
+  expect(fetchMock.mock.calls.map(([url, options]) => [getPath(url), options.method])).toEqual([
+    ['/exhibitor/messages?box=sent&page=2&limit=10', 'GET'],
+    ['/exhibitor/send-message', 'POST']
+  ]);
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+    subject: 'Booth help',
+    body: 'Please contact me.'
+  });
+  expect(fetchMock.mock.calls.every(([, options]) => options.headers.Authorization === 'Bearer live-token')).toBe(true);
+  await expect(exhibitorApi.getMessages({ box: 'archive' })).rejects.toThrow('Choose inbox or sent messages.');
+  expect(() => exhibitorApi.sendMessage({ subject: 'x', body: 'text' })).toThrow('Message subject must be between 2 and 150 characters.');
+});
+
 test('creates a company profile and uploads a logo using multipart form data', async () => {
   localStorage.setItem('eventsphere_token', 'live-token');
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({
@@ -117,6 +168,205 @@ test('creates a company profile and uploads a logo using multipart form data', a
   );
   expect(fetchMock.mock.calls[1][1].method).toBe('POST');
   expect(fetchMock.mock.calls[1][1].body.get('logo').name).toBe('logo.png');
+});
+
+test('connects exhibitor expo discovery, details, booths, applications and profile completion APIs', async () => {
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'exhibitor' }));
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
+    const path = getPath(url);
+    if (path === '/exhibitor/expos') return jsonResponse({ Expos: [{ _id: 'expo-1', Title: 'Design Week', Status: 'Published' }] });
+    if (path === '/exhibitor/published-expos') return jsonResponse({ Expos: [{ _id: 'expo-1', Title: 'Design Week', Status: 'Published' }] });
+    if (path === '/exhibitor/draft-expos') return jsonResponse({ Expos: [{ _id: 'expo-2', title: 'Future Expo', status: 'Planning' }] });
+    if (path === '/exhibitor/expo-details/expo-1') return jsonResponse({ Expo: { _id: 'expo-1', Title: 'Design Week', Description: 'A design trade expo.' } });
+    if (path === '/exhibitor/expo-details/expo-1/available-booths') {
+      return jsonResponse({ AvailableBooths: [{ _id: 'booth-1', BoothNumber: 'A12', Price: 2500 }] });
+    }
+    if (path === '/exhibitor/my-expos?page=1&limit=100') {
+      return jsonResponse({ Applications: [{ _id: 'application-1', ExpoId: 'expo-1', Status: 'Pending' }] });
+    }
+    if (path === '/exhibitor/profile-completion-record') {
+      return jsonResponse({ CompletionPercentage: 80, MissingFields: ['website'] });
+    }
+    return jsonResponse({ Message: `Operation successful: ${options.method}` });
+  });
+
+  const expos = await exhibitorApi.getExpos();
+  const published = await exhibitorApi.getPublishedExpos();
+  const drafts = await exhibitorApi.getDraftExpos();
+  const details = await exhibitorApi.getExpoDetails('expo-1');
+  const booths = await exhibitorApi.getAvailableBooths('expo-1');
+  const applications = await exhibitorApi.getMyExpoApplications();
+  const completion = await exhibitorApi.getProfileCompletion();
+  await exhibitorApi.applyForExpo({ expoId: ' expo-1 ', message: '  We would like a booth.  ' });
+
+  expect(expos.data[0]).toMatchObject({ id: 'expo-1', title: 'Design Week' });
+  expect(published.data[0].status).toBe('Published');
+  expect(drafts.data[0]).toMatchObject({ id: 'expo-2', title: 'Future Expo' });
+  expect(details.data.description).toBe('A design trade expo.');
+  expect(booths.data[0]).toMatchObject({ id: 'booth-1', number: 'A12', price: 2500 });
+  expect(applications.data[0]).toMatchObject({ id: 'application-1', expoId: 'expo-1', status: 'Pending' });
+  expect(completion.data).toMatchObject({ percentage: 80, missingFields: ['website'] });
+
+  const calls = fetchMock.mock.calls.map(([url, options]) => ({
+    method: options.method,
+    path: getPath(url),
+    body: options.body && JSON.parse(options.body),
+    authorization: options.headers.Authorization
+  }));
+  expect(calls.map(({ method, path }) => [method, path])).toEqual([
+    ['GET', '/exhibitor/expos'],
+    ['GET', '/exhibitor/published-expos'],
+    ['GET', '/exhibitor/draft-expos'],
+    ['GET', '/exhibitor/expo-details/expo-1'],
+    ['GET', '/exhibitor/expo-details/expo-1/available-booths'],
+    ['GET', '/exhibitor/my-expos?page=1&limit=100'],
+    ['GET', '/exhibitor/profile-completion-record'],
+    ['POST', '/exhibitor/apply-expo']
+  ]);
+  expect(calls.every(call => call.authorization === 'Bearer live-token')).toBe(true);
+  expect(calls[7].body).toEqual({ expoId: 'expo-1', message: 'We would like a booth.' });
+});
+
+test('connects exhibitor application status, withdrawal, document and pass endpoints', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const documentFile = new File(['%PDF sample'], 'requirements.pdf', { type: 'application/pdf' });
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
+    const path = getPath(url);
+    if (path === '/exhibitor/my-expos?page=1&limit=100') {
+      return jsonResponse({ Total: 1, Applications: [{ _id: 'application-1', expoId: 'expo-1', expoTitle: 'Design Week', status: 'pending' }] });
+    }
+    if (path === '/exhibitor/my-rejected-expos') {
+      return jsonResponse({ Applications: [{ _id: 'application-2', expoId: 'expo-2', expoTitle: 'Rejected Expo', status: 'rejected' }] });
+    }
+    if (path === '/exhibitor/my-approved-expos') {
+      return jsonResponse({ Applications: [{ _id: 'application-3', expoId: 'expo-3', expoTitle: 'Approved Expo', status: 'approved' }] });
+    }
+    if (path === '/exhibitor/my-withdraw-expos') {
+      return jsonResponse({ Applications: [{ _id: 'application-4', expoId: 'expo-4', expoTitle: 'Withdrawn Expo', status: 'withdrawn' }] });
+    }
+    if (path === '/exhibitor/my-expo-details/application-1') {
+      return jsonResponse({
+        Application: { id: 'application-1', expoId: 'expo-1', status: 'pending', message: 'Please review us.' },
+        Expo: { _id: 'expo-1', title: 'Design Week', location: 'Lahore' }
+      });
+    }
+    if (path === '/exhibitor/get-submitted-documents/application-1') {
+      return jsonResponse({ Documents: [{ id: 'document-1', originalName: 'requirements.pdf', cloudinaryUrl: 'https://files.example/requirements.pdf' }] });
+    }
+    if (path === '/exhibitor/submit-documents/application-1') return jsonResponse({ Document: { id: 'document-2' } });
+    if (path === '/exhibitor/mypass') {
+      return jsonResponse({ Passes: [{ _id: 'application-3', expoTitle: 'Approved Expo', boothNumber: 'B04' }] });
+    }
+    if (path === '/exhibitor/download-pass/application-3?format=pdf') return binaryResponse(new Blob(['pass']));
+    return jsonResponse({ Message: `Operation successful: ${options.method}` });
+  });
+
+  const applications = await exhibitorApi.getMyExpoApplications();
+  const rejected = await exhibitorApi.getMyRejectedApplications();
+  const approved = await exhibitorApi.getMyApprovedApplications();
+  const withdrawn = await exhibitorApi.getMyWithdrawnApplications();
+  const details = await exhibitorApi.getApplicationDetails('application-1');
+  const documents = await exhibitorApi.getApplicationDocuments('application-1');
+  await exhibitorApi.uploadApplicationDocument('application-1', documentFile);
+  const passes = await exhibitorApi.getYourPasses();
+  const download = await exhibitorApi.downloadPass('application-3');
+  await exhibitorApi.withdrawApplication('application-1');
+
+  expect(applications.data[0]).toMatchObject({ id: 'application-1', expoId: 'expo-1', status: 'pending' });
+  expect(rejected.data[0].status).toBe('rejected');
+  expect(approved.data[0].status).toBe('approved');
+  expect(withdrawn.data[0].status).toBe('withdrawn');
+  expect(details.data).toMatchObject({
+    application: { id: 'application-1', status: 'pending' },
+    expo: { id: 'expo-1', title: 'Design Week' }
+  });
+  expect(documents.data[0]).toMatchObject({
+    id: 'document-1',
+    originalName: 'requirements.pdf',
+    url: 'https://files.example/requirements.pdf'
+  });
+  expect(passes.data[0]).toMatchObject({
+    applicationId: 'application-3',
+    expoTitle: 'Approved Expo',
+    boothNumber: 'B04'
+  });
+  expect(download.data).toBeInstanceOf(Blob);
+
+  const calls = fetchMock.mock.calls.map(([url, options]) => ({
+    method: options.method,
+    path: getPath(url),
+    body: options.body instanceof FormData ? options.body : options.body && JSON.parse(options.body),
+    authorization: options.headers.Authorization
+  }));
+  expect(calls.map(({ method, path }) => [method, path])).toEqual([
+    ['GET', '/exhibitor/my-expos?page=1&limit=100'],
+    ['GET', '/exhibitor/my-rejected-expos'],
+    ['GET', '/exhibitor/my-approved-expos'],
+    ['GET', '/exhibitor/my-withdraw-expos'],
+    ['GET', '/exhibitor/my-expo-details/application-1'],
+    ['GET', '/exhibitor/get-submitted-documents/application-1'],
+    ['POST', '/exhibitor/submit-documents/application-1'],
+    ['GET', '/exhibitor/mypass'],
+    ['GET', '/exhibitor/download-pass/application-3?format=pdf'],
+    ['PUT', '/exhibitor/withdraw-expos/application-1']
+  ]);
+  expect(calls[6].body.get('file').name).toBe('requirements.pdf');
+  expect(calls.every(call => call.authorization === 'Bearer live-token')).toBe(true);
+});
+
+test('connects live exhibitor booth availability, selection, assigned booths and display updates', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'exhibitor' }));
+  const booth = {
+    _id: 'booth-1',
+    expoId: 'expo-1',
+    boothNumber: 'A12',
+    size: '3m x 3m',
+    price: 2500,
+    display: { title: 'Northstar', contactEmail: 'contact@northstar.example' }
+  };
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
+    const path = getPath(url);
+    if (path === '/exhibitor/expos/available-booths/expo-1') {
+      return jsonResponse({ Expo: { id: 'expo-1', title: 'Design Week' }, FloorPlan: { width: 500 }, Booths: [booth] });
+    }
+    if (path === '/exhibitor/mybooths') return jsonResponse({ Booths: [booth] });
+    if (path === '/exhibitor/update-booth/booth-1') return jsonResponse({ Booth: { ...booth, display: { title: 'Northstar Events' } } });
+    return jsonResponse({ Message: 'Booth reserved', Booth: booth });
+  });
+
+  const available = await exhibitorApi.getAvailableExhibitorBooths('expo-1');
+  const assigned = await exhibitorApi.getMyAssignedBooths();
+  await exhibitorApi.selectExhibitorBooth('booth-1');
+  await exhibitorApi.updateExhibitorBooth('booth-1', {
+    title: 'Northstar Events',
+    contactEmail: 'Contact@Northstar.example'
+  });
+
+  expect(available.data).toMatchObject({
+    expo: { title: 'Design Week' },
+    floorPlan: { width: 500 },
+    booths: [{ id: 'booth-1', number: 'A12', size: '3m x 3m', price: 2500 }]
+  });
+  expect(assigned.data[0].display.title).toBe('Northstar');
+  const calls = fetchMock.mock.calls.map(([url, options]) => ({
+    method: options.method,
+    path: getPath(url),
+    body: options.body && JSON.parse(options.body)
+  }));
+  expect(calls.map(({ method, path }) => [method, path])).toEqual([
+    ['GET', '/exhibitor/expos/available-booths/expo-1'],
+    ['GET', '/exhibitor/mybooths'],
+    ['POST', '/exhibitor/select-booth/booth-1'],
+    ['PUT', '/exhibitor/update-booth/booth-1']
+  ]);
+  expect(calls[2].body).toBeUndefined();
+  expect(calls[3].body).toEqual({
+    title: 'Northstar Events',
+    contactEmail: 'contact@northstar.example'
+  });
+  expect(() => exhibitorApi.updateExhibitorBooth('booth-1', { boothNumber: 'B05' })).toThrow();
 });
 
 test('connects organizer exhibitor application, account, role, suspension, and reactivation APIs', async () => {
