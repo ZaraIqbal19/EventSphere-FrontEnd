@@ -4975,3 +4975,81 @@ html[data-theme="dark"] .registration-detail-panel dd {
     min-height: 108px;
   }
 }
+
+.expo-image-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 14px;
+  border: 1px dashed #cfd2df;
+  border-radius: 12px;
+  background: #fafafe;
+}
+
+.expo-image-field.full {
+  grid-column: 1 / -1;
+}
+
+.expo-image-field > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.expo-image-field > div:first-child strong {
+  color: #172033;
+  font-size: .82rem;
+}
+
+.expo-image-field > div:first-child small {
+  color: #70788a;
+  font-size: .72rem;
+}
+
+.expo-image-preview {
+  grid-column: 1;
+  width: 100%;
+  max-height: 180px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #eef0f5;
+}
+
+.expo-image-preview img {
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+}
+
+.expo-image-upload {
+  grid-column: 2;
+  grid-row: 1;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px !important;
+  margin: 0;
+  padding: 10px 14px;
+  color: #fff !important;
+  border-radius: 9px;
+  background: #66558d;
+  cursor: pointer;
+  font-size: .78rem !important;
+  font-weight: 750 !important;
+}
+
+.expo-image-upload input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.expo-image-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #a33b45;
+  font-size: .72rem;
+}

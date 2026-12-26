@@ -60,7 +60,7 @@ const toExpo = (expo, extra = {}) => {
 // The backend schema is strict: send only the fields it knows.
 const toBody = form => {
   const body = {};
-  ['title', 'theme', 'location', 'description'].forEach(key => {
+  ['title', 'theme', 'location', 'description', 'imageUrl'].forEach(key => {
     if (form[key] !== undefined) body[key] = form[key];
   });
   [

@@ -401,8 +401,9 @@ function Expos({ role, notify }) {
   const [status,setStatus]=useState('All statuses');
   const [editing,setEditing]=useState(null); const [remove,setRemove]=useState(null);
   const [saving,setSaving]=useState(false);
-  const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',ticketPrice:1000,ticketCapacity:5000,standardTicketPrice:2000,standardTicketCapacity:2500,vipTicketPrice:5000,vipTicketCapacity:500,premiumTicketPrice:8000,premiumTicketCapacity:250};
+  const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',imageUrl:'',ticketPrice:1000,ticketCapacity:5000,standardTicketPrice:2000,standardTicketCapacity:2500,vipTicketPrice:5000,vipTicketCapacity:500,premiumTicketPrice:8000,premiumTicketCapacity:250};
   const [form,setForm]=useState(empty);
+  const [imageError,setImageError]=useState('');
   const today = toDateInputValue(new Date());
   const endDateMin = form.date && form.date > today ? form.date : today;
   const load=useCallback(()=>{
@@ -438,6 +439,7 @@ function Expos({ role, notify }) {
     if (!item) {
       setEditing(false);
       setForm(empty);
+      setImageError('');
       return;
     }
     let selected = item;
@@ -458,11 +460,13 @@ function Expos({ role, notify }) {
       return;
     }
     setEditing(selected);
+    setImageError('');
     const tickets=Array.isArray(selected.ticketTypes) ? getTicketTypes(selected) : [];
     const selectedStatus = String(selected.status || '').toLowerCase();
     setForm({
       ...empty,
       ...selected,
+      imageUrl:selected.imageUrl || selected.coverImageUrl || selected.coverImage || selected.bannerImage || selected.bannerUrl || '',
       status: isPublishedStatus(selected.status)
         ? 'Published'
         : selectedStatus === 'completed' ? 'Completed' : 'Planning',
@@ -475,6 +479,25 @@ function Expos({ role, notify }) {
       premiumTicketPrice:selected.premiumTicketPrice ?? tickets.find(ticket=>ticket.id==='premium')?.price ?? empty.premiumTicketPrice,
       premiumTicketCapacity:selected.premiumTicketCapacity ?? tickets.find(ticket=>ticket.id==='premium')?.capacity ?? empty.premiumTicketCapacity
     });
+  };
+  const selectExpoImage = event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!['image/png','image/jpeg','image/webp'].includes(file.type)) {
+      setImageError('Choose a PNG, JPG, or WebP image.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setImageError('The image must be 5 MB or smaller.');
+      event.target.value = '';
+      return;
+    }
+    setImageError('');
+    const reader = new FileReader();
+    reader.onload = () => setForm(current => ({ ...current, imageUrl: String(reader.result || '') }));
+    reader.onerror = () => setImageError('The selected image could not be read.');
+    reader.readAsDataURL(file);
   };
   const save=async event=>{
     event.preventDefault();
@@ -567,6 +590,23 @@ function Expos({ role, notify }) {
           <label>Premium price (PKR)<input type="number" min="0" step="0.01" required={!editing} value={form.premiumTicketPrice} onChange={e=>setForm({...form,premiumTicketPrice:e.target.value})}/></label>
           <label>Premium capacity<input type="number" min="1" step="1" required={!editing} value={form.premiumTicketCapacity} onChange={e=>setForm({...form,premiumTicketCapacity:e.target.value})}/></label>
           <label className="full">Description<textarea required value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
+          <div className="expo-image-field full">
+            <div>
+              <strong>Expo image</strong>
+              <small>Add a cover image for event listings and details.</small>
+            </div>
+            {form.imageUrl && (
+              <div className="expo-image-preview">
+                <img src={form.imageUrl} alt="Selected expo cover preview" />
+              </div>
+            )}
+            <label className="expo-image-upload" htmlFor="expo-image-upload">
+              <FiUpload />
+              <span>{form.imageUrl ? 'Change image' : 'Choose image'}</span>
+              <input id="expo-image-upload" type="file" accept="image/png,image/jpeg,image/webp" onChange={selectExpoImage} />
+            </label>
+            {imageError && <p className="expo-image-error" role="alert">{imageError}</p>}
+          </div>
         </div>
         <div className="dialog-actions"><button type="button" className="btn btn-light" disabled={saving} onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save expo'}</button></div>
       </form>
