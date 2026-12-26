@@ -1,20 +1,73 @@
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { FiArrowRight, FiCalendar, FiMapPin, FiUsers, FiGrid, FiMessageCircle, FiBarChart2 } from 'react-icons/fi';
+import { expoApi } from '../api/expoApi';
 import PublicFooter from '../components/common/PublicFooter';
 import PublicNav from '../components/common/PublicNav';
 import EventOverview from '../components/landing/EventOverview';
 import { useAuth } from '../context/AuthContext';
+import { getEventImageUrl } from '../utils/eventAssets';
+import './landingPage.css';
+
+const formatEventDate = event => {
+  if (!event.date) return 'Date to be announced';
+  const start = new Date(`${event.date}T12:00:00`);
+  const end = event.endDate ? new Date(`${event.endDate}T12:00:00`) : null;
+  if (Number.isNaN(start.getTime())) return 'Date to be announced';
+
+  const dateOptions = { month: 'short', day: 'numeric', year: 'numeric' };
+  const startLabel = new Intl.DateTimeFormat('en', dateOptions).format(start);
+  if (!end || Number.isNaN(end.getTime()) || event.date === event.endDate) return startLabel;
+  return `${startLabel} – ${new Intl.DateTimeFormat('en', dateOptions).format(end)}`;
+};
+
+const getToday = () => {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${today.getFullYear()}-${month}-${day}`;
+};
 
 export default function LandingPage() {
   const { user } = useAuth();
   const location = useLocation();
   const isAttendee = user?.role === 'attendee';
   const from = { pathname: location.pathname, search: location.search, hash: location.hash };
-  const expos = [
-    { title: 'Tech Expo 2026', date: '18–20 Oct 2026', place: 'Dubai World Trade Centre', label: 'Technology', color: '#bfe6ef', image: 'technology-expo.jpg', featured: true },
-    { title: 'Global Business Summit', date: '12–14 Nov 2026', place: 'London Excel', label: 'Business', color: '#ded8fa', image: 'business-summit.jpg' },
-    { title: 'Creative Industries Expo', date: '08–10 Sep 2026', place: 'Berlin Arena', label: 'Creative', color: '#f3dbc4', image: 'creative-expo.jpg' }
-  ];
+  const [expos, setExpos] = useState([]);
+  const [loadingExpos, setLoadingExpos] = useState(true);
+  const [expoError, setExpoError] = useState('');
+  const [reloadExpos, setReloadExpos] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingExpos(true);
+    setExpoError('');
+    expoApi.list()
+      .then(response => {
+        if (!Array.isArray(response.data)) {
+          throw new Error('Upcoming events could not be loaded. Please try again.');
+        }
+        const upcoming = response.data
+          .filter(expo => {
+            const lastDay = /^\d{4}-\d{2}-\d{2}$/.test(expo.endDate || '')
+              ? expo.endDate
+              : expo.date;
+            return String(expo.status).toLowerCase() === 'published'
+              && /^\d{4}-\d{2}-\d{2}$/.test(lastDay || '')
+              && lastDay >= getToday();
+          })
+          .sort((left, right) => String(left.date).localeCompare(String(right.date)))
+          .slice(0, 3);
+        if (active) setExpos(upcoming);
+      })
+      .catch(error => {
+        if (active) setExpoError(error?.message || 'Upcoming events could not be loaded. Please try again.');
+      })
+      .finally(() => {
+        if (active) setLoadingExpos(false);
+      });
+    return () => { active = false; };
+  }, [reloadExpos]);
 
   return (
     <div className="landing-page">
@@ -70,19 +123,67 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="content-section events-section" id="events">
-        <div className="section-heading split"><div><span className="eyebrow">{isAttendee ? 'Recommended for you' : "Discover what's next"}</span><h2>Upcoming events</h2></div><Link className="btn btn-outline-dark" to="/events">View all events</Link></div>
-        <div className="event-grid">
-          {expos.map(expo => <article className="event-card" key={expo.title}>
-            <div className="event-cover" style={{ background: expo.color }}>
-              <img className="event-cover-image" src={`${process.env.PUBLIC_URL}/images/events/${expo.image}`} alt={`${expo.title} event`} loading="lazy" onError={eventError => { eventError.currentTarget.style.display = 'none'; }} />
-              <span className="event-label">{expo.label}</span>
-              {expo.featured && <span className="event-featured-badge">Featured</span>}
-              <div className="event-art"><span /><span /><span /></div>
-            </div>
-            <div className="event-body"><small>{expo.date}</small><h3>{expo.title}</h3><p><FiMapPin /> {expo.place}</p><Link to="/events">Explore event <FiArrowRight /></Link></div>
-          </article>)}
+      <section className="content-section events-section landing-upcoming" id="events">
+        <div className="section-heading split landing-upcoming-heading">
+          <div>
+            <span className="eyebrow">{isAttendee ? 'Recommended for you' : "Discover what's next"}</span>
+            <h2>Upcoming events</h2>
+            <p>Experiences created by our organizer community.</p>
+          </div>
+          <Link className="btn btn-outline-dark" to="/events">View all events <FiArrowRight /></Link>
         </div>
+
+        {loadingExpos && (
+          <div className="landing-event-grid" role="status" aria-label="Loading upcoming events">
+            {[0, 1, 2].map(item => <div className="landing-event-skeleton" key={item} />)}
+          </div>
+        )}
+        {!loadingExpos && expoError && (
+          <div className="landing-event-message" role="alert">
+            <p>{expoError}</p>
+            <button type="button" className="btn btn-outline-dark" onClick={() => setReloadExpos(value => value + 1)}>Try again</button>
+          </div>
+        )}
+        {!loadingExpos && !expoError && expos.length === 0 && (
+          <div className="landing-event-message">
+            <span className="landing-event-empty-icon"><FiCalendar /></span>
+            <h3>New experiences are on the way</h3>
+            <p>Published events from organizers will appear here as soon as they are scheduled.</p>
+            <Link to="/events">Browse all events <FiArrowRight /></Link>
+          </div>
+        )}
+        {!loadingExpos && !expoError && expos.length > 0 && (
+          <div className="landing-event-grid">
+            {expos.map((expo, index) => {
+              const imageUrl = getEventImageUrl(expo);
+              return (
+                <article className="landing-event-card" key={expo.id}>
+                  <div className={`landing-event-cover landing-event-cover-${index % 3}`}>
+                    {imageUrl && (
+                      <img
+                        src={imageUrl}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        onError={eventError => { eventError.currentTarget.style.display = 'none'; }}
+                      />
+                    )}
+                    <span className="landing-event-category">{expo.theme || 'Expo'}</span>
+                    {index === 0 && <span className="landing-event-featured">Coming up</span>}
+                    <div className="landing-event-cover-art" aria-hidden="true"><span /><span /><span /></div>
+                  </div>
+                  <div className="landing-event-content">
+                    <span className="landing-event-date"><FiCalendar /> {formatEventDate(expo)}</span>
+                    <h3>{expo.title}</h3>
+                    <p className="landing-event-location"><FiMapPin /> {expo.location || 'Location to be announced'}</p>
+                    {expo.description && <p className="landing-event-description">{expo.description}</p>}
+                    <Link to="/events">Explore event <FiArrowRight /></Link>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <section className="cta-section">

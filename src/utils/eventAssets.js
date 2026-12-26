@@ -25,6 +25,18 @@ const eventImages = {
 };
 
 export function getEventImageUrl(event) {
+  const uploadedImage = event?.coverImageUrl
+    || event?.coverImage
+    || event?.bannerImage
+    || event?.bannerUrl
+    || event?.imageUrl
+    || event?.imageURL;
+  if (typeof uploadedImage === 'string' && uploadedImage.trim()) return uploadedImage.trim();
   const imageName = eventImages[event?.title];
-  return imageName ? `${process.env.PUBLIC_URL}/images/events/${imageName}` : '';
+  const image = imageName || event?.image;
+  if (typeof image !== 'string' || !image.trim()) return '';
+  const normalized = image.trim();
+  if (/^(https?:|data:image\/|blob:|\/)/i.test(normalized)) return normalized;
+  if (normalized.includes('/')) return `${process.env.PUBLIC_URL}/${normalized}`;
+  return `${process.env.PUBLIC_URL}/images/events/${normalized}`;
 }
