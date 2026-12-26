@@ -1,11 +1,8 @@
 import { authRequest } from './apiClient';
-import { createService } from './serviceFactory';
 import { mockApi } from './mockApi';
 
 const BASE = '/organizer';
-const COMPANY_DETAILS_PATH = '/exhibitor/company-details';
-const service = createService('exhibitors');
-const testRequest = (method, data, id) => mockApi.request(method, 'auth', data, id);
+const COMPANY_PROFILE_PATH = '/exhibitor/company-profile';
 const toUiStatus = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' };
 const isOrganizerSession = () => {
   const role = JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role?.toLowerCase();
@@ -25,8 +22,24 @@ const listFrom = (response, fields, message) => {
   return items;
 };
 
-const getCompanyDetails = () => authRequest('GET', COMPANY_DETAILS_PATH);
-const updateCompanyDetails = details => authRequest('PUT', COMPANY_DETAILS_PATH, details);
+const getCompanyDetails = () => authRequest('GET', COMPANY_PROFILE_PATH);
+const updateCompanyDetails = details => authRequest('PUT', '/exhibitor/company-profile-update', details);
+const addCompanyDetails = details => authRequest('POST', '/exhibitor/company-details', details);
+const uploadCompanyLogo = file => {
+  if (typeof File === 'undefined' || !(file instanceof File)) throw new Error('Choose a company logo file.');
+  const form = new FormData();
+  form.append('logo', file);
+  return authRequest('POST', '/exhibitor/add-company-logo', form);
+};
+const deleteCompanyLogo = () => authRequest('DELETE', '/exhibitor/delete-company-logo');
+
+const getMyApplication = async () => {
+  const { data } = await authRequest('GET', '/auth/auth-status');
+  if (data?.Authenticated !== true || typeof data.Role !== 'string') {
+    throw new Error('The authentication status response was invalid.');
+  }
+  return { data: { status: data.Role.toLowerCase() === 'exhibitor' ? 'Approved' : 'Pending' } };
+};
 
 const toApplication = app => {
   const status = String(app.status || '').toLowerCase();
@@ -79,6 +92,23 @@ const getApplications = async () => {
     page += 1;
   } while (all.length < total);
   return { data: all.map(toApplication) };
+};
+
+const exhibitorItemId = value => {
+  if (value == null || !String(value).trim()) throw new Error('A valid item ID is required.');
+  return encodeURIComponent(String(value).trim());
+};
+
+const getProducts = async () => {
+  const { data } = await authRequest('GET', '/exhibitor/get-products');
+  if (!Array.isArray(data?.Products)) throw new Error('The products response did not contain a product list.');
+  return { data: data.Products.map(product => ({ ...product, id: String(product._id) })) };
+};
+
+const getStaff = async () => {
+  const { data } = await authRequest('GET', '/exhibitor/get-staff');
+  if (!Array.isArray(data?.Staff)) throw new Error('The staff response did not contain a staff list.');
+  return { data: data.Staff.map(member => ({ ...member, id: String(member._id) })) };
 };
 
 const getRequestList = endpoint => async () => {
@@ -155,12 +185,37 @@ const getReactivated = async () => {
 };
 
 export const exhibitorApi = {
-  ...service,
-  list: () => mockApi.request('get', 'exhibitors'),
-  getMyApplication: () => testRequest('get-my-exhibitor-application'),
+  list: async () => {
+    const role = JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role?.toLowerCase();
+    if (role !== 'organizer') return mockApi.request('get', 'exhibitors');
+    const { data } = await authRequest('GET', `${BASE}/exhibitors`);
+    if (!Array.isArray(data?.Exhibitors)) throw new Error('The organizer exhibitors response did not contain an exhibitor list.');
+    return {
+      data: data.Exhibitors.map(exhibitor => ({
+        id: String(exhibitor._id),
+        userId: String(exhibitor._id),
+        company: exhibitor.companyName || 'Unnamed company',
+        contact: exhibitor.name || 'Unknown',
+        email: exhibitor.email || '',
+        status: 'Approved'
+      }))
+    };
+  },
+  getMyApplication,
   getCompanyDetails,
   updateCompanyDetails,
+  addCompanyDetails,
+  uploadCompanyLogo,
+  deleteCompanyLogo,
   getApplications,
+  getProducts,
+  addProduct: product => authRequest('POST', '/exhibitor/add-products', product),
+  updateProduct: (id, product) => authRequest('PUT', `/exhibitor/update-products/${exhibitorItemId(id)}`, product),
+  deleteProduct: id => authRequest('DELETE', `/exhibitor/delete-product/${exhibitorItemId(id)}`),
+  getStaff,
+  addStaff: member => authRequest('POST', '/exhibitor/add-staff', member),
+  updateStaff: (id, member) => authRequest('PUT', `/exhibitor/update-staff/${exhibitorItemId(id)}`, member),
+  deleteStaff: id => authRequest('DELETE', `/exhibitor/delete-staff/${exhibitorItemId(id)}`),
   approveApplication: requestId => authRequest(
     'PUT',
     `${BASE}/approve-exhibitor/${encodeURIComponent(requestId)}`
@@ -169,9 +224,11 @@ export const exhibitorApi = {
     'PUT',
     `${BASE}/reject-exhibitor/${encodeURIComponent(requestId)}`
   ),
-  patch: (id, data) => (data?.status === 'Rejected'
-    ? exhibitorApi.rejectApplication(id)
-    : service.patch(id, data)),
+  patch: (id, data) => {
+    if (data?.status === 'Approved') return exhibitorApi.approveApplication(id);
+    if (data?.status === 'Rejected') return exhibitorApi.rejectApplication(id);
+    throw new Error('Only pending exhibitor applications can be approved or rejected.');
+  },
   getRegistered,
   getRegisteredById,
   getAttendeesForPromotion,

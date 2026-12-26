@@ -312,7 +312,8 @@ test('loads the attendee schedule per selected expo and saves a session bookmark
         endTime: '10:00'
       }]
     }));
-  localStorage.removeItem('eventsphere_session_bookmarks');
+  const bookmarkSession = jest.spyOn(scheduleApi, 'bookmark').mockResolvedValue({ data: { Message: 'Bookmarked' } });
+  const registerForSession = jest.spyOn(scheduleApi, 'register').mockResolvedValue({ data: { Message: 'Registered for the session' } });
 
   render(
     <MemoryRouter
@@ -329,10 +330,10 @@ test('loads the attendee schedule per selected expo and saves a session bookmark
   expect(await screen.findByRole('heading', { name: 'Design keynote' })).toBeInTheDocument();
   expect(listAttendeeExpoSessions).toHaveBeenCalledWith('expo-2');
   fireEvent.click(screen.getByRole('button', { name: /Save/ }));
-  expect(JSON.parse(localStorage.getItem('eventsphere_session_bookmarks'))[0]).toMatchObject({
-    id: 'session-expo-2',
-    title: 'Design keynote'
-  });
+  await waitFor(() => expect(bookmarkSession).toHaveBeenCalledWith('session-expo-2'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Register' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Register' }));
+  await waitFor(() => expect(registerForSession).toHaveBeenCalledWith('session-expo-2'));
 });
 
 test('create expo form disables past dates, requires end date after start, and uses PKR statuses', async () => {
@@ -490,18 +491,22 @@ test('opens edit form from the expo list when the backend detail route is missin
   expect(expoApi.getManaged).toHaveBeenCalledWith('expo-1');
 });
 
-test('loads and saves the exhibitor company profile through the company-details API', async () => {
+test('loads and saves the exhibitor company profile using supported API fields', async () => {
   const updateUser = jest.fn();
   const getCompanyDetails = jest.spyOn(exhibitorApi, 'getCompanyDetails').mockResolvedValue({
     data: {
       companyName: 'Northstar Events',
-      contactPerson: 'Alex Carter',
-      email: 'alex@example.com',
+      category: 'Event production',
+      website: 'https://northstar.example',
+      contactEmail: 'contact@northstar.example',
+      contactPhone: '+1 555 123 4567',
+      address: '100 Market Street',
       description: 'Event production',
-      products: 'Stage and lighting'
     }
   });
   const updateCompanyDetails = jest.spyOn(exhibitorApi, 'updateCompanyDetails').mockResolvedValue({ data: {} });
+  jest.spyOn(exhibitorApi, 'getProducts').mockResolvedValue({ data: [] });
+  jest.spyOn(exhibitorApi, 'getStaff').mockResolvedValue({ data: [] });
   useAuth.mockReturnValue({
     user: { role: 'exhibitor', name: 'Alex Carter', email: 'alex@example.com' },
     logout: jest.fn(),
@@ -522,20 +527,24 @@ test('loads and saves the exhibitor company profile through the company-details 
 
   expect(await screen.findByDisplayValue('Northstar Events')).toBeInTheDocument();
   expect(getCompanyDetails).toHaveBeenCalledTimes(1);
-  fireEvent.change(screen.getByLabelText('Products and services'), { target: { value: 'Lighting systems' } });
+  fireEvent.change(screen.getByLabelText('Company description'), { target: { value: 'Lighting systems for events' } });
   fireEvent.submit(screen.getByRole('button', { name: 'Save changes' }).closest('form'));
 
   await waitFor(() => {
     expect(updateCompanyDetails).toHaveBeenCalledWith({
-      company: 'Northstar Events',
-      name: 'Alex Carter',
-      description: 'Event production',
-      products: 'Lighting systems'
+      companyName: 'Northstar Events',
+      category: 'Event production',
+      website: 'https://northstar.example',
+      contactEmail: 'contact@northstar.example',
+      contactPhone: '+1 555 123 4567',
+      address: '100 Market Street',
+      description: 'Lighting systems for events'
     });
   });
   expect(updateUser).toHaveBeenCalledWith(expect.objectContaining({
     company: 'Northstar Events',
-    products: 'Lighting systems'
+    description: 'Lighting systems for events',
+    contactEmail: 'contact@northstar.example'
   }));
 });
 

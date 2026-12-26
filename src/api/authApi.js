@@ -11,6 +11,54 @@ const getProfile = async () => {
   return { data: toUser(data) };
 };
 
+const getAuthStatus = async () => {
+  const { data } = await authRequest('GET', '/auth/auth-status');
+  if (
+    data?.Authenticated !== true ||
+    typeof data.UserId !== 'string' ||
+    typeof data.Role !== 'string'
+  ) {
+    throw new Error(data?.Message || 'The authentication status response was invalid.');
+  }
+  return {
+    data: {
+      authenticated: true,
+      userId: data.UserId,
+      role: data.Role.toLowerCase()
+    }
+  };
+};
+
+const changePassword = async ({ currentPassword, newPassword }) => {
+  if (typeof currentPassword !== 'string' || !currentPassword) {
+    throw new Error('Enter your current password.');
+  }
+  if (typeof newPassword !== 'string' || !newPassword) {
+    throw new Error('Enter a new password.');
+  }
+  const { data } = await authRequest('PUT', '/auth/change-password', {
+    currentPassword,
+    newPassword
+  });
+  const message = data?.Message || data?.message;
+  if (typeof message !== 'string' || !message.trim()) {
+    throw new Error('The password change response was invalid.');
+  }
+  return { data: { message: message.trim() } };
+};
+
+const deleteProfile = async ({ password }) => {
+  if (typeof password !== 'string' || !password) {
+    throw new Error('Enter your password to delete your account.');
+  }
+  const { data } = await authRequest('DELETE', '/auth/delete-profile', { password });
+  const message = data?.Message || data?.message;
+  if (typeof message !== 'string' || !message.trim()) {
+    throw new Error('The account deletion response was invalid.');
+  }
+  return { data: { message: message.trim() } };
+};
+
 const registerUser = ({ company, role, ...rest }) =>
   post('/auth/register', {
     ...rest,
@@ -131,6 +179,9 @@ export const authApi = {
   login: loginUser,
   logout: token => tokenPost('/auth/logout', token),
   logoutAll: token => tokenPost('/auth/logout-all', token),
+  getAuthStatus,
+  changePassword,
+  deleteProfile,
   forgotPassword: payload => post('/auth/forgot-password', payload),
   resetPassword: payload => post('/auth/reset-password', payload),
   myProfile: getProfile,

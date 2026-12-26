@@ -1,15 +1,14 @@
-import { mockApi } from './mockApi';
 import { authRequest } from './apiClient';
 
 const isAttendee = () =>
   JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role === 'attendee';
+const currentRole = () => JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role;
 
 export const feedbackApi = {
   list: async () => {
-    const role = JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role;
+    const role = currentRole();
     if (role === 'attendee') return { data: [] };
-    if (role !== 'organizer') return mockApi.request('get', 'feedback');
-
+    if (role !== 'organizer') throw new Error('Feedback is not available for this account role.');
     const { data: response } = await authRequest('GET', '/organizer/feedback');
     const data = response?.data || response;
     const feedback = Array.isArray(data)
@@ -22,7 +21,8 @@ export const feedbackApi = {
         id: item._id || item.id || '',
         type: item.name || item.Name || item.email || item.Email || 'User',
         message: item.message || item.Message || '',
-        status: item.role || item.Role || item.status || item.Status || 'Received',
+        rating: item.rating ?? item.Rating,
+        status: item.status || item.Status || 'Received',
         date: item.createdAt || item.CreatedAt
           ? new Date(item.createdAt || item.CreatedAt).toLocaleDateString()
           : '—'
@@ -30,19 +30,35 @@ export const feedbackApi = {
     };
   },
 
-  create: async data => {
-    if (!isAttendee()) return mockApi.request('post', 'feedback', data);
-
-    try {
-      if (data.type === 'Support') {
-        await authRequest('POST', '/attendee/support-requests', { subject: 'Support', message: data.message });
-      } else {
-        await authRequest('POST', '/attendee/feedback', { message: data.message });
-      }
-    } catch (error) {
-      alert(error.message);
-      throw error;
+  create: async feedback => {
+    if (!isAttendee()) throw new Error('Feedback submission is available to attendee accounts only.');
+    if (typeof feedback.message !== 'string' || feedback.message.trim().length < 3) {
+      throw new Error('Enter at least 3 characters.');
     }
-    return { data: { ...data, id: Date.now() } };
+    if (feedback.type === 'Support') {
+      const { data } = await authRequest('POST', '/attendee/send-message', {
+        subject: 'EventSphere support',
+        body: feedback.message.trim()
+      });
+      return { data: { id: data?.MessageId || `${Date.now()}`, type: 'Support', message: feedback.message.trim(), status: 'Sent' } };
+    }
+    if (!feedback.expoId || !String(feedback.expoId).trim()) throw new Error('Select a completed expo.');
+    if (!Number.isInteger(feedback.rating) || feedback.rating < 1 || feedback.rating > 5) {
+      throw new Error('Choose a rating from 1 to 5.');
+    }
+    const { data } = await authRequest('POST', '/attendee/submit-feedback', {
+      expoId: String(feedback.expoId).trim(),
+      rating: feedback.rating,
+      comment: feedback.message.trim()
+    });
+    return {
+      data: {
+        id: data?.FeedbackId || `${Date.now()}`,
+        type: 'Feedback',
+        message: feedback.message.trim(),
+        rating: feedback.rating,
+        status: data?.Message || 'Submitted'
+      }
+    };
   }
 };

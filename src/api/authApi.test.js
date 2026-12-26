@@ -112,6 +112,81 @@ test('loads the signed-in profile from the live auth API', async () => {
   });
 });
 
+test('loads authenticated session status from the live auth API', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ Authenticated: true, UserId: 'user-1', Role: 'Attendee' })
+  });
+
+  const response = await authApi.getAuthStatus();
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/auth-status',
+    expect.objectContaining({
+      method: 'GET',
+      headers: { Authorization: 'Bearer live-token' }
+    })
+  );
+  expect(response.data).toEqual({
+    authenticated: true,
+    userId: 'user-1',
+    role: 'attendee'
+  });
+});
+
+test('changes the password through the authenticated live auth API', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ Message: 'Password changed. Please login again.' })
+  });
+
+  const response = await authApi.changePassword({
+    currentPassword: 'Current!Password1',
+    newPassword: 'Secure!Password123'
+  });
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/change-password',
+    expect.objectContaining({
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer live-token'
+      },
+      body: JSON.stringify({
+        currentPassword: 'Current!Password1',
+        newPassword: 'Secure!Password123'
+      })
+    })
+  );
+  expect(response.data).toEqual({ message: 'Password changed. Please login again.' });
+});
+
+test('deletes the authenticated account with password confirmation', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ Message: 'Account deleted' })
+  });
+
+  const response = await authApi.deleteProfile({ password: 'Current!Password1' });
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/auth/delete-profile',
+    expect.objectContaining({
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer live-token'
+      },
+      body: JSON.stringify({ password: 'Current!Password1' })
+    })
+  );
+  expect(response.data).toEqual({ message: 'Account deleted' });
+});
+
 test('verifies an email change through the live auth API with the session token', async () => {
   localStorage.setItem('eventsphere_token', 'live-token');
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({

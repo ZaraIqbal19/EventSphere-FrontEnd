@@ -99,6 +99,9 @@ export default function LoginPage() {
 
   return (
     <AuthLayout title="Sign in" subtitle="Access your EventSphere workspace.">
+      {typeof location.state?.notice === 'string' && (
+        <p className="form-success" role="status">{location.state.notice}</p>
+      )}
       <form className="auth-form" onSubmit={submit}>
         {error && <div className="form-error" role="alert">{error}</div>}
         <label htmlFor="login-email">Email address<input id="login-email" type="email" autoComplete="username" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" /></label>

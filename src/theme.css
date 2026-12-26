@@ -1774,6 +1774,7 @@ body {
   color: var(--muted);
 }
 
+.form-success,
 .account-reactivation-success {
   color: var(--green-dark);
 }
