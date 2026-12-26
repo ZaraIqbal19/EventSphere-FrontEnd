@@ -192,6 +192,45 @@ test('uses organizer allocated-booth list, detail, update, and delete routes', a
   expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ notes: 'Updated note' });
 });
 
+test('uses expo-scoped organizer booth routes and sends PKR price and exhibitor assignment', async () => {
+  const booth = {
+    _id: 'booth-1',
+    boothNumber: 'A01',
+    size: '3m x 3m',
+    price: 25000,
+    status: 'Available'
+  };
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
+    const path = requestPath(url);
+    if (path === '/organizer/expos/expo-1/booths-list') return jsonResponse({ Booths: [booth] });
+    if (path === '/organizer/expos/expo-1/update-booths/booth-1') {
+      return jsonResponse({ Booth: { ...booth, price: 30000 } });
+    }
+    if (path === '/organizer/expos/expo-1/assign-booths/booth-1') return jsonResponse({ Message: 'Assigned' });
+    if (path === '/organizer/expos/expo-1/delete-booths/booth-1') return jsonResponse({ Message: 'Deleted' });
+    throw new Error(`Unexpected request: ${path} (${options.method})`);
+  });
+
+  const listed = await boothApi.getForExpo('expo-1');
+  await boothApi.updateInExpo('expo-1', 'booth-1', { number: ' A01 ', size: ' 3m x 3m ', price: '30000' });
+  await boothApi.assignInExpo('expo-1', 'booth-1', { exhibitorID: 'exhibitor-1' });
+  await boothApi.deleteInExpo('expo-1', 'booth-1');
+
+  expect(listed.data[0]).toMatchObject({ id: 'booth-1', number: 'A01', price: 25000, status: 'Available' });
+  expect(fetchMock.mock.calls.map(([url, options]) => [options.method, requestPath(url)])).toEqual([
+    ['GET', '/organizer/expos/expo-1/booths-list'],
+    ['PUT', '/organizer/expos/expo-1/update-booths/booth-1'],
+    ['PUT', '/organizer/expos/expo-1/assign-booths/booth-1'],
+    ['DELETE', '/organizer/expos/expo-1/delete-booths/booth-1']
+  ]);
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+    boothNumber: 'A01',
+    size: '3m x 3m',
+    price: 30000
+  });
+  expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ exhibitorID: 'exhibitor-1' });
+});
+
 test('rejects a booth operation when the floor is not owned', async () => {
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
     jsonResponse({ Message: 'Floor not found.' }, false, 404)

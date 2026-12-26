@@ -115,3 +115,70 @@ test('loads attendee expo exhibitors, exhibitor profiles, and booth details from
     [`https://event-sphere-backend-mauve.vercel.app/attendee/booths/${boothId}`, 'GET', 'Bearer live-token']
   ]);
 });
+
+test('loads organizer attendee lists, specific profiles, and summary from the requested routes', async () => {
+  localStorage.setItem('eventsphere_token', 'organizer-token');
+  const attendee = { _id: 'attendee-1', name: 'Alex Carter', email: 'alex@example.com' };
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ Data: [attendee], Attendee: attendee, TotalAttendees: 1 })
+  });
+
+  await Promise.all([
+    attendeeApi.getOrganizerPendingAttendees(),
+    attendeeApi.getOrganizerAttendees(),
+    attendeeApi.getOrganizerAttendee('attendee-1'),
+    attendeeApi.getOrganizerSuspendedAttendees(),
+    attendeeApi.getOrganizerSuspendedAttendee('attendee-1'),
+    attendeeApi.getOrganizerReactivatedAttendees(),
+    attendeeApi.getOrganizerReactivatedAttendee('attendee-1'),
+    attendeeApi.getOrganizerActiveAccounts(),
+    attendeeApi.getOrganizerDeactivatedAccounts(),
+    attendeeApi.getOrganizerAttendeeSummary()
+  ]);
+
+  expect(fetchMock.mock.calls.map(([url, options]) => `${url}|${options.method}`).sort()).toEqual([
+    'https://event-sphere-backend-mauve.vercel.app/organizer/pending-attendees|GET',
+    'https://event-sphere-backend-mauve.vercel.app/organizer/attendees|GET',
+    'https://event-sphere-backend-mauve.vercel.app/organizer/attendee-profile/attendee-1|GET',
+    'https://event-sphere-backend-mauve.vercel.app/organizer/suspended-attendees|GET',
+    'https://event-sphere-backend-mauve.vercel.app/organizer/suspended-attendee-profile/attendee-1|GET',
+    'https://event-sphere-backend-mauve.vercel.app/organizer/reactivated-attendees|GET',
+    'https://event-sphere-backend-mauve.vercel.app/organizer/reactivated-attendee-profile/attendee-1|GET',
+    'https://event-sphere-backend-mauve.vercel.app/organizer/activate-attendee-account-list|GET',
+    'https://event-sphere-backend-mauve.vercel.app/organizer/deactivate-attendee-account-list|GET',
+    'https://event-sphere-backend-mauve.vercel.app/organizer/attendee-summary|GET'
+  ].sort());
+  expect(fetchMock.mock.calls.every(([, options]) => options.headers.Authorization === 'Bearer organizer-token')).toBe(true);
+});
+
+test('updates, suspends, deletes, and reactivates attendee accounts with authenticated requests', async () => {
+  localStorage.setItem('eventsphere_token', 'organizer-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ Message: 'Updated' })
+  });
+  const formData = new FormData();
+  formData.append('name', 'Alex Carter');
+  formData.append('email', 'alex@example.com');
+  formData.append('phone', '+1 555 0100');
+  formData.append('city', 'Karachi');
+  formData.append('address', 'Main Street');
+  formData.append('bio', 'Event attendee');
+  formData.append('profilePicture', new File(['image'], 'profile.png', { type: 'image/png' }));
+
+  await attendeeApi.updateOrganizerAttendee('attendee-1', formData);
+  await attendeeApi.suspendOrganizerAttendee('attendee-1', 'Policy violation');
+  await attendeeApi.deleteOrganizerAttendee('attendee-1');
+  await attendeeApi.reactivateOrganizerAttendee('attendee-1');
+
+  expect(fetchMock.mock.calls.map(([url, options]) => [url, options.method])).toEqual([
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/update-attendee/attendee-1', 'PUT'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/suspend-attendee/attendee-1', 'PUT'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/delete-attendee/attendee-1', 'DELETE'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/reactivate-attendee/attendee-1', 'PUT']
+  ]);
+  expect(fetchMock.mock.calls[0][1].body).toBe(formData);
+  expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer organizer-token' });
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ reason: 'Policy violation' });
+});

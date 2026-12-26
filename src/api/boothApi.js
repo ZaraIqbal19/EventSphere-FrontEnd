@@ -41,6 +41,60 @@ const toBooth = booth => {
   };
 };
 
+const toExpoBooth = booth => {
+  const status = String(booth.status || booth.Status || '').toLowerCase();
+  const exhibitorId = toId(booth.exhibitorID || booth.exhibitorId || booth.ExhibitorID || booth.ExhibitorId);
+  const assigned = ['assigned', 'booked', 'reserved'].includes(status) || Boolean(exhibitorId || booth.companyName);
+  return {
+    ...booth,
+    id: toId(booth._id || booth.id || booth.boothId || booth.boothID),
+    number: booth.boothNumber || booth.number || booth.BoothNumber || '',
+    size: booth.size || booth.Size || '',
+    price: booth.price == null ? '' : Number(booth.price),
+    exhibitorId,
+    exhibitor: booth.companyName || booth.exhibitor || booth.ExhibitorName || '',
+    status: assigned ? 'Booked' : status === 'unavailable' ? 'Unavailable' : 'Available'
+  };
+};
+
+const expoBoothListFrom = response => {
+  const data = response?.data || response;
+  const booths = Array.isArray(data)
+    ? data
+    : data?.Booths || data?.ExpoBooths || data?.Data || data?.booths || data?.expoBooths;
+  if (!Array.isArray(booths)) {
+    throw new Error('The expo booths response did not contain a booth list.');
+  }
+  return booths.map(toExpoBooth);
+};
+
+const toExpoBoothUpdateBody = updates => {
+  if (!updates || typeof updates !== 'object') {
+    throw new Error('Enter at least one booth field to update.');
+  }
+  const body = {};
+  const boothNumber = updates.boothNumber ?? updates.number;
+  if (boothNumber !== undefined) {
+    const normalized = String(boothNumber).trim().toUpperCase();
+    if (!normalized) throw new Error('Booth number is required.');
+    body.boothNumber = normalized;
+  }
+  if (updates.size !== undefined) {
+    const normalized = String(updates.size).trim();
+    if (!normalized) throw new Error('Booth size is required.');
+    body.size = normalized;
+  }
+  if (updates.price !== undefined && updates.price !== '') {
+    const amount = Number(updates.price);
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new Error('Booth price must be a valid non-negative PKR amount.');
+    }
+    body.price = amount;
+  }
+  if (Object.keys(body).length === 0) throw new Error('At least one booth field is required.');
+  return body;
+};
+
 const boothListFrom = response => {
   const data = response?.data || response;
   const booths = Array.isArray(data) ? data : data?.Booths || data?.booths;
@@ -238,17 +292,59 @@ export const boothApi = {
       `${BASE}/delete-booth/${encodeURIComponent(floorId)}/${encodeURIComponent(boothId)}`
     );
   },
-  getForExpo: async expoId => ({
-    data: (await listStore(expoBoothStore)).data.filter(booth => booth.expoId === expoId)
-  }),
-  updateInExpo: (_expoId, boothId, data) => updateByBoothNumber(boothStore, boothId, data),
-  deleteInExpo: async (_expoId, boothId) => {
+  getForExpo: async expoId => {
+    if (!expoId || !String(expoId).trim()) throw new Error('An expo must be selected.');
+    if (isOrganizerSession()) {
+      const { data } = await authRequest(
+        'GET',
+        `${BASE}/expos/${encodeURIComponent(String(expoId).trim())}/booths-list`
+      );
+      return { data: expoBoothListFrom(data) };
+    }
+    return {
+      data: (await listStore(expoBoothStore)).data.filter(booth => booth.expoId === expoId)
+    };
+  },
+  updateInExpo: async (expoId, boothId, data) => {
+    if (!expoId || !boothId) throw new Error('An expo and booth must be selected.');
+    if (!isOrganizerSession()) return updateByBoothNumber(boothStore, boothId, data);
+    return authRequest(
+      'PUT',
+      `${BASE}/expos/${encodeURIComponent(expoId)}/update-booths/${encodeURIComponent(boothId)}`,
+      toExpoBoothUpdateBody(data)
+    );
+  },
+  deleteInExpo: async (expoId, boothId) => {
+    if (!expoId || !boothId) throw new Error('An expo and booth must be selected.');
+    if (isOrganizerSession()) {
+      return authRequest(
+        'DELETE',
+        `${BASE}/expos/${encodeURIComponent(expoId)}/delete-booths/${encodeURIComponent(boothId)}`
+      );
+    }
     const booths = (await listStore(boothStore)).data;
     const booth = booths.find(entry => entry.id === boothId || entry.number === boothId || entry.name === boothId);
     if (!booth) throw Object.assign(new Error('Booth not found'), { status: 404 });
     return mockApi.request('delete', boothStore, null, booth.id);
   },
-  assignInExpo: (_expoId, boothId, data) => updateByBoothNumber(boothStore, boothId, { ...data, status: 'Booked' }),
+  assignInExpo: (expoId, boothId, data) => {
+    if (!expoId || !boothId) throw new Error('An expo and booth must be selected.');
+    const exhibitorID = data?.exhibitorID || data?.exhibitorId;
+    if (typeof exhibitorID !== 'string' || !exhibitorID.trim()) {
+      throw new Error('Select an exhibitor to assign this booth.');
+    }
+    if (!isOrganizerSession()) {
+      return updateByBoothNumber(expoBoothStore, boothId, {
+        exhibitorId: exhibitorID.trim(),
+        status: 'Booked'
+      });
+    }
+    return authRequest(
+      'PUT',
+      `${BASE}/expos/${encodeURIComponent(expoId)}/assign-booths/${encodeURIComponent(boothId)}`,
+      { exhibitorID: exhibitorID.trim() }
+    );
+  },
   allocate: async (expoId, boothId, price) => {
     if (!expoId || !boothId) throw new Error('An expo and booth must be selected.');
     const amount = toAllocationPrice(price);

@@ -50,3 +50,35 @@ test('loads organizer dashboard summary from the authenticated summary endpoint'
   );
   expect(response.data).toEqual(summary);
 });
+
+test('loads organizer analytics and reports from the authenticated endpoints', async () => {
+  localStorage.setItem('eventsphere_token', 'organizer-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ result: 4 })
+  });
+
+  await analyticsApi.getExpoAnalytics('expo-1');
+  await analyticsApi.getAttendeeAnalytics();
+  await analyticsApi.getBoothAnalytics();
+  await analyticsApi.getSessionAnalytics();
+  await analyticsApi.getReports();
+
+  expect(fetchMock.mock.calls.map(([url, options]) => [url, options.method])).toEqual([
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/expo-analytics/expo-1', 'GET'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/attendee-analytics', 'GET'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/booth-analytics', 'GET'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/session-analytics', 'GET'],
+    ['https://event-sphere-backend-mauve.vercel.app/organizer/reports', 'GET']
+  ]);
+  fetchMock.mock.calls.forEach(([, options]) => {
+    expect(options.headers.Authorization).toBe('Bearer organizer-token');
+  });
+});
+
+test('rejects an empty expo ID before requesting expo analytics', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch');
+
+  await expect(analyticsApi.getExpoAnalytics(' ')).rejects.toThrow('A valid expo ID is required.');
+  expect(fetchMock).not.toHaveBeenCalled();
+});

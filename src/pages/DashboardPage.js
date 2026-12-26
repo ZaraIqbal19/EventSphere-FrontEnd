@@ -29,8 +29,14 @@ import BoothManagement from '../components/booths/BoothManagement';
 import AllocatedBooths from '../components/booths/AllocatedBooths';
 import FloorManagement from '../components/booths/FloorManagement';
 import ExhibitorPaymentHistory from '../components/booths/ExhibitorPaymentHistory';
+import ExhibitorManagement from '../components/exhibitors/ExhibitorManagement';
+import AttendeeAccountManagement from '../components/attendees/AttendeeAccountManagement';
+import ExpoApplicationManagement from '../components/expos/ExpoApplicationManagement';
+import OrganizerAnalytics from '../components/organizer/OrganizerAnalytics';
+import OrganizerInbox from '../components/organizer/OrganizerInbox';
+import SupportRequestManagement from '../components/organizer/SupportRequestManagement';
 
-const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Allocated Booths', 'allocated-booths', FiCheckCircle], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
+const organizerNav = [['Overview', 'overview', FiHome], ['Expos', 'expos', FiCalendar], ['Expo Applications', 'expo-applications', FiInbox], ['Attendees', 'attendees', FiUsers], ['Floors', 'floors', FiLayers], ['Booths', 'booths', FiMap], ['Allocated Booths', 'allocated-booths', FiCheckCircle], ['Exhibitors', 'exhibitors', FiUsers], ['Schedule', 'schedule', FiActivity], ['Analytics', 'analytics', FiBarChart2], ['Inbox', 'inbox', FiMessageCircle], ['Support requests', 'support-requests', FiHelpCircle], ['Announcements', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]];
 const roleConfig = {
   organizer: { title: 'Organizer', nav: organizerNav },
   exhibitor: {
@@ -249,14 +255,17 @@ export default function DashboardPage() {
         <main className="dashboard-content">
           {module === 'overview' && <Overview role={user.role} user={user} />}
           {module === 'expos' && <Expos role={user.role} notify={notify} />}
+          {module === 'expo-applications' && isOrganizer(user.role) && <ExpoApplicationManagement notify={notify} />}
           {module === 'attendees' && isOrganizer(user.role) && <Attendees notify={notify} />}
           {module === 'floors' && isOrganizer(user.role) && <FloorManagement notify={notify} />}
           {module === 'booths' && <BoothManagement role={user.role} notify={notify} />}
           {module === 'allocated-booths' && isOrganizer(user.role) && <AllocatedBooths notify={notify} />}
           {module === 'payments' && user.role === 'exhibitor' && <ExhibitorPaymentHistory />}
-          {module === 'exhibitors' && <Exhibitors notify={notify} />}
+          {module === 'exhibitors' && isOrganizer(user.role) && <ExhibitorManagement notify={notify} />}
           {module === 'schedule' && <Schedule role={user.role} notify={notify} />}
-          {module === 'analytics' && <Analytics />}
+          {module === 'analytics' && (isOrganizer(user.role) ? <OrganizerAnalytics /> : <Analytics />)}
+          {module === 'inbox' && isOrganizer(user.role) && <OrganizerInbox />}
+          {module === 'support-requests' && isOrganizer(user.role) && <SupportRequestManagement notify={notify} />}
           {module === 'communications' && <Communication role={user.role} notify={notify} notifications={notifications} setNotifications={setNotifications} />}
           {module === 'profile' && <Profile user={user} updateUser={updateUser} notify={notify} />}
           {module === 'feedback' && <Feedback role={user.role} notify={notify} />}
@@ -562,6 +571,7 @@ function Expos({ role, notify }) {
   </>;
 }
 
+<<<<<<< HEAD
 function Exhibitors({notify}) {
   const [items,setItems]=useState([]); const [loading,setLoading]=useState(true); const [query,setQuery]=useState(''); const [statusFilter,setStatusFilter]=useState('All applications'); const [selected,setSelected]=useState(null); const [error,setError]=useState('');
   const load=()=>{setLoading(true);setError('');return exhibitorApi.getApplications().then(r=>setItems(r.data)).catch(requestError=>setError(requestError.message||'Exhibitor applications could not be loaded.')).finally(()=>setLoading(false))};
@@ -591,9 +601,41 @@ function Exhibitors({notify}) {
     {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search exhibitors"/></div><select aria-label="Filter exhibitor applications" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>All applications</option><option>Pending</option><option>Approved</option><option>Rejected</option></select></div><div className="exhibitor-cards">{filtered.map(x=><article key={x.id}><div className="company-logo">{x.company.slice(0,2).toUpperCase()}</div><div className="company-copy"><h3>{x.company}</h3><p>{x.category} · {x.contact}</p><small>{x.email}</small></div><span className={`status ${x.status.toLowerCase()}`}>{x.status}</span><div className="row-actions">{x.status==='Pending'&&<><button className="approve" title="Approve" onClick={()=>update(x,'Approved')}><FiCheck/></button><button title="Reject" onClick={()=>update(x,'Rejected')}><FiX/></button></>}<button title="View details" onClick={()=>viewDetails(x)}><FiChevronDown/></button></div></article>)}</div></div>}
     {selected&&<div className="dialog-backdrop" onMouseDown={()=>setSelected(null)}><section className="form-dialog compact" role="dialog" aria-modal="true" aria-labelledby="exhibitor-details-title" onMouseDown={event=>event.stopPropagation()}><div className="dialog-title"><h3 id="exhibitor-details-title">{selected.company}</h3><button type="button" aria-label="Close exhibitor details" onClick={()=>setSelected(null)}>×</button></div><dl className="registration-facts"><div><dt>Contact</dt><dd>{selected.contact || 'Not recorded'}</dd></div><div><dt>Email</dt><dd>{selected.email || 'Not recorded'}</dd></div><div><dt>Category</dt><dd>{selected.category || 'General'}</dd></div><div><dt>Products</dt><dd>{selected.products || 'Not listed'}</dd></div><div><dt>Status</dt><dd>{selected.status || 'Unknown'}</dd></div><div><dt>Booth</dt><dd>{selected.booth || 'Not assigned'}</dd></div></dl><div className="dialog-actions"><button type="button" className="btn btn-dark" onClick={()=>setSelected(null)}>Close</button></div></section></div>}
   </>;
+=======
+function Attendees({ notify }) {
+  const [section, setSection] = useState('registrations');
+  return (
+    <>
+      <PageHeading eyebrow="Guest operations" title="Attendee management" />
+      <div className="attendee-management-tabs" role="tablist" aria-label="Attendee management sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'registrations'}
+          className={section === 'registrations' ? 'active' : ''}
+          onClick={() => setSection('registrations')}
+        >
+          Ticket registrations
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === 'accounts'}
+          className={section === 'accounts' ? 'active' : ''}
+          onClick={() => setSection('accounts')}
+        >
+          Attendee accounts
+        </button>
+      </div>
+      {section === 'accounts'
+        ? <AttendeeAccountManagement notify={notify} />
+        : <AttendeeRegistrations notify={notify} />}
+    </>
+  );
+>>>>>>> 1b6abf1340cdb93b999e8df0f0c91b2e84e108cb
 }
 
-function Attendees({notify}) {
+function AttendeeRegistrations({notify}) {
   const [items,setItems]=useState([]);
   const [bookings,setBookings]=useState([]);
   const [events,setEvents]=useState([]);
@@ -667,7 +709,7 @@ function Attendees({notify}) {
     return {event,sold,capacity,available:Math.max(0,capacity-sold)};
   });
   return <>
-    <PageHeading eyebrow="Guest operations" title="Attendee management" />
+    <PageHeading eyebrow="Guest operations" title="Ticket sales & check-in" />
     <div className="attendee-summary" aria-label="Attendee registration summary">
       <span><b>{registrations.length}</b> visible registrations</span>
       <span><b>{registrations.filter(item=>item.status==='Checked in').length}</b> checked in</span>
@@ -849,18 +891,28 @@ function ManagedSchedule({role,notify}) {
   const [selectedExpoId,setSelectedExpoId]=useState('');
   const [selectedDate,setSelectedDate]=useState('');
   const [loading,setLoading]=useState(true); const [editing,setEditing]=useState(null); const [remove,setRemove]=useState(null);
+  const [error,setError]=useState('');
+  const [saving,setSaving]=useState(false);
   const empty={title:'',date:'2026-10-18',time:'09:00',endTime:'10:00',location:'Main Stage',speaker:'',type:'Session'};
   const [form,setForm]=useState(empty);
-  const load=useCallback(()=>Promise.all([scheduleApi.list(),expoApi.list()])
-    .then(([scheduleResponse,expoResponse])=>{
+  const load=useCallback(async()=>{
+    setLoading(true);
+    setError('');
+    try {
+      const [scheduleResponse,expoResponse]=await Promise.all([scheduleApi.list(),expoApi.list()]);
       const scheduleItems=scheduleResponse.data;
       const expoItems=expoResponse.data;
+      if(!Array.isArray(scheduleItems)||!Array.isArray(expoItems))throw new Error('The schedule or expo response was invalid.');
       setItems(scheduleItems);
       setExpos(expoItems);
       const initialExpoId=selectedExpoId || scheduleItems[0]?.expoId || expoItems[0]?.id || '';
       setSelectedExpoId(initialExpoId);
-    })
-    .finally(()=>setLoading(false)), [selectedExpoId]);
+    } catch(loadError) {
+      setError(loadError.message||'The schedule could not be loaded.');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedExpoId]);
   useEffect(()=>{load()},[load]);
   const selectedExpo=expos.find(expo=>expo.id===selectedExpoId);
   const expoItems=items.filter(item=>item.expoId===selectedExpoId);
@@ -884,12 +936,20 @@ function ManagedSchedule({role,notify}) {
   const save=async e=>{
     e.preventDefault();
     if(!selectedExpoId){notify('Select an expo before saving a session.');return;}
-    if(editing)await scheduleApi.update(editing.id,{...form,expoId:selectedExpoId});
-    else await scheduleApi.create({...form,expoId:selectedExpoId});
-    setEditing(null);setSelectedDate(form.date);await load();notify(editing?'Session updated':'Session created');
+    setSaving(true);
+    try {
+      if(editing)await scheduleApi.update(editing.id,{...form,expoId:selectedExpoId});
+      else await scheduleApi.create({...form,expoId:selectedExpoId});
+      setEditing(null);setSelectedDate(form.date);await load();notify(editing?'Session updated':'Session created');
+    } catch(saveError) {
+      notify(saveError.message||'The session could not be saved.');
+    } finally {
+      setSaving(false);
+    }
   };
   return <>
     <PageHeading eyebrow="Agenda" title="Event schedule" action={isOrganizer(role)&&<button className="btn btn-dark" onClick={()=>open()}><FiPlus/> Add session</button>} />
+    {error&&<p className="events-status events-error" role="alert">{error}<button type="button" className="btn btn-light" onClick={load}>Retry</button></p>}
     {loading?<LoadingRows/>:<>
       <div className="schedule-toolbar panel">
         <label>Expo<select aria-label="Select expo" value={selectedExpoId} onChange={event=>{setSelectedExpoId(event.target.value);setSelectedDate('');}}><option value="">Select an expo</option>{expos.map(expo=><option key={expo.id} value={expo.id}>{expo.title}</option>)}</select></label>
@@ -908,8 +968,8 @@ function ManagedSchedule({role,notify}) {
         <div className="timeline panel">{visibleItems.map(item=><article key={item.id}><time>{item.time}<small>{item.endTime}</small></time><span className={`timeline-dot ${item.type.toLowerCase()}`}/><div><span className="session-type">{item.type}</span><h3>{item.title}</h3><p>{item.location} · {item.speaker}</p></div>{role==='attendee'&&<button className="btn btn-outline-dark" onClick={()=>toggleBookmark(item)}><FiBookmark/> Save</button>}{isOrganizer(role)&&<div className="row-actions"><button aria-label={`Edit ${item.title}`} onClick={()=>open(item)}><FiEdit2/></button><button aria-label={`Delete ${item.title}`} onClick={()=>setRemove(item)}><FiTrash2/></button></div>}</article>)}</div>
       </div>:<div className="empty-state panel">Select an expo to view its schedule.</div>}
     </>}
-    {editing!==null&&<div className="dialog-backdrop" onMouseDown={()=>setEditing(null)}><form className="form-dialog" onMouseDown={e=>e.stopPropagation()} onSubmit={save}><div className="dialog-title"><h3>{editing?'Edit session':'Create session'}</h3><button type="button" onClick={()=>setEditing(null)}>×</button></div><div className="form-grid"><label className="full">Session title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label><label>Date<input type="date" required value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><label>Type<select value={form.type} onChange={e=>setForm({...form,type:e.target.value})}><option>Session</option><option>Workshop</option><option>Keynote</option><option>Panel</option></select></label><label>Start time<input type="time" required value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label><label>End time<input type="time" required value={form.endTime} onChange={e=>setForm({...form,endTime:e.target.value})}/></label><label>Location<input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></label><label>Speaker<input required value={form.speaker} onChange={e=>setForm({...form,speaker:e.target.value})}/></label></div><div className="dialog-actions"><button type="button" className="btn btn-light" onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark">Save session</button></div></form></div>}
-    <ConfirmDialog open={!!remove} title="Delete session" message={`Delete "${remove?.title}"?`} onCancel={()=>setRemove(null)} onConfirm={async()=>{await scheduleApi.remove(remove.id);setRemove(null);await load();notify('Session deleted')}}/>
+    {editing!==null&&<div className="dialog-backdrop" onMouseDown={e=>!saving&&e.target===e.currentTarget&&setEditing(null)}><form className="form-dialog" onMouseDown={e=>e.stopPropagation()} onSubmit={save}><div className="dialog-title"><h3>{editing?'Edit session':'Create session'}</h3><button type="button" disabled={saving} onClick={()=>setEditing(null)}>×</button></div><div className="form-grid"><label className="full">Session title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label><label>Date<input type="date" required value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label><label>Type<select value={form.type} onChange={e=>setForm({...form,type:e.target.value})}><option>Session</option><option>Workshop</option><option>Keynote</option><option>Panel</option></select></label><label>Start time<input type="time" required value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label><label>End time<input type="time" required value={form.endTime} onChange={e=>setForm({...form,endTime:e.target.value})}/></label><label>Location<input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></label><label>Speaker<input required value={form.speaker} onChange={e=>setForm({...form,speaker:e.target.value})}/></label></div><div className="dialog-actions"><button type="button" className="btn btn-light" disabled={saving} onClick={()=>setEditing(null)}>Cancel</button><button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save session'}</button></div></form></div>}
+    <ConfirmDialog open={!!remove} title="Delete session" message={`Delete "${remove?.title}"?`} onCancel={()=>setRemove(null)} onConfirm={async()=>{try{await scheduleApi.remove(remove.id,remove.expoId);setRemove(null);await load();notify('Session deleted')}catch(deleteError){notify(deleteError.message||'The session could not be deleted.')}}}/>
   </>;
 }
 
@@ -1389,6 +1449,7 @@ function AccountProfile({user,notify}) {
   </>;
 }
 
+<<<<<<< HEAD
 function Feedback({role,notify}) {
   const [type,setType]=useState('Suggestion');
   const [message,setMessage]=useState('');
@@ -1449,6 +1510,58 @@ function Feedback({role,notify}) {
       <section className="panel feedback-history">
         <h3>{role==='organizer'?'Feedback received':role==='attendee'?'Recent submissions':'Feedback'}</h3>
         {loading?<p role="status">Loading feedback…</p>:history.length?history.map(item=><article key={item.id}><div><b>{item.type}</b><p>{item.message}</p>{item.rating!=null&&<small>Rating: {item.rating}/5</small>}</div><span>{item.status}</span><small>{item.date}</small></article>):<p className="empty-table">{role==='organizer'?'No feedback has been submitted yet.':role==='attendee'?'You have not submitted any feedback or support messages in this session.':'No feedback is available for this account.'}</p>}
+=======
+function Feedback({notify}) {
+  const [type,setType]=useState('Suggestion');
+  const [message,setMessage]=useState('');
+  const [history,setHistory]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const organizerView=JSON.parse(localStorage.getItem('eventsphere_user')||'null')?.role==='organizer';
+  const load=useCallback(async()=>{
+    setLoading(true);
+    setError('');
+    try{
+      const response=await feedbackApi.list();
+      if(!Array.isArray(response?.data))throw new Error('The feedback response did not contain a feedback list.');
+      setHistory(response.data);
+    }catch(loadError){
+      setError(loadError.message||'Feedback could not be loaded.');
+    }finally{
+      setLoading(false);
+    }
+  },[]);
+  useEffect(()=>{load();},[load]);
+  const submit=async e=>{
+    e.preventDefault();
+    if(!message.trim())return;
+    try{
+      const response=await feedbackApi.create({type,message:message.trim(),status:'Submitted',date:'Today'});
+      const created=response.data?.data||response.data;
+      if(!created)throw new Error('The feedback response was invalid.');
+      setHistory(items=>[created,...items]);
+      setMessage('');
+      notify('Feedback submitted');
+    }catch(submitError){
+      notify(submitError.message||'Feedback could not be submitted.');
+    }
+  };
+  return <>
+    <PageHeading eyebrow={organizerView?'Organizer feedback':'Support'} title={organizerView?'Feedback received':'Feedback & support'} />
+    <div className="feedback-layout">
+      {!organizerView&&<form className="panel feedback-form" onSubmit={submit}>
+        <h3>How can we help?</h3>
+        <div className="feedback-types">{['Suggestion','Issue','Support'].map(t=><button type="button" className={type===t?'active':''} key={t} onClick={()=>setType(t)}>{t}</button>)}</div>
+        <label>Tell us more<textarea required value={message} onChange={e=>setMessage(e.target.value)} placeholder="Share details..."/></label>
+        <button className="btn btn-dark">Submit feedback</button>
+      </form>}
+      <section className="panel feedback-history">
+        <div className="panel-head"><h3>{organizerView?'Feedback from users':'Feedback history'}</h3><button type="button" className="btn btn-light" disabled={loading} onClick={load}>Refresh</button></div>
+        {error&&<p className="events-status events-error" role="alert">{error}<button type="button" className="btn btn-light" onClick={load}>Retry</button></p>}
+        {loading?<p role="status" className="empty-table">Loading feedback…</p>:history.length
+          ?history.map((item,index)=><article key={item.id||index}><div><b>{item.type}</b><p>{item.message}</p></div><span>{item.status}</span><small>{item.date}</small></article>)
+          :!error&&<p className="empty-table">No feedback received yet.</p>}
+>>>>>>> 1b6abf1340cdb93b999e8df0f0c91b2e84e108cb
       </section>
     </div>
   </>;

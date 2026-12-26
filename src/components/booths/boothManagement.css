@@ -3,6 +3,36 @@
   gap: 20px;
 }
 
+.organizer-booth-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: -5px;
+}
+
+.organizer-booth-tabs button {
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 13px;
+  color: var(--muted);
+  background: var(--white);
+  font-size: .78rem;
+  font-weight: 750;
+  transition: transform .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease;
+}
+
+.organizer-booth-tabs button:hover {
+  transform: translateY(-2px);
+  border-color: #9c8ac0;
+}
+
+.organizer-booth-tabs button.active {
+  border-color: #79649f;
+  color: #51436d;
+  box-shadow: 0 0 0 2px rgba(121, 100, 159, .13);
+}
+
 .booth-page-heading,
 .floor-detail-heading {
   display: flex;

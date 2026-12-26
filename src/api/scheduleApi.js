@@ -2,6 +2,7 @@ import { authRequest } from './apiClient';
 import { expoApi } from './expoApi';
 import { mockApi } from './mockApi';
 
+<<<<<<< HEAD
 const currentRole = () => JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role;
 const expoOfSession = new Map();
 const requiredId = (value, label) => {
@@ -47,6 +48,73 @@ const toBody = form => ({
   startTime: new Date(`${form.date}T${form.time}`).toISOString(),
   endTime: new Date(`${form.date}T${form.endTime}`).toISOString()
 });
+=======
+const isOrganizer = () =>
+  JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role?.toLowerCase() === 'organizer';
+
+const organizerSessionPath = (expoId, sessionId) => {
+  if (expoId == null || !String(expoId).trim()) throw new Error('A valid expo ID is required.');
+  const base = String(expoId).trim();
+  if (sessionId == null) return `/organizer/get-expo-sessions/${encodeURIComponent(base)}`;
+  if (!String(sessionId).trim()) throw new Error('A valid session ID is required.');
+  return `/organizer/get-single-expo-session/${encodeURIComponent(base)}/${encodeURIComponent(String(sessionId).trim())}`;
+};
+const organizerWritePath = (action, expoId, sessionId) => {
+  if (expoId == null || !String(expoId).trim()) throw new Error('A valid expo ID is required.');
+  const base = encodeURIComponent(String(expoId).trim());
+  if (sessionId == null || !String(sessionId).trim()) {
+    throw new Error('A valid session ID is required.');
+  }
+  const id = encodeURIComponent(String(sessionId).trim());
+  if (action === 'update') return `/organizer/update-expo-session/${base}/${id}`;
+  return `/organizer/delete-expo-session/${base}/${id}`;
+};
+const pad = n => String(n).padStart(2, '0');
+const time = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const expoOfSession = new Map();
+
+const toUi = s => {
+  const id = s._id ?? s.id ?? s.sessionId ?? s.SessionId ?? s.SessionID;
+  if (id == null || !String(id).trim()) throw new Error('An expo session is missing its ID.');
+  const expoId = s.expoId ?? s.ExpoId ?? s.ExpoID ?? '';
+  const start = new Date(s.startTime ?? s.StartTime ?? s.date ?? s.Date);
+  const end = new Date(s.endTime ?? s.EndTime);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    throw new Error('An expo session has an invalid start or end time.');
+  }
+  expoOfSession.set(String(id), String(expoId));
+  return {
+    id: String(id),
+    expoId: String(expoId),
+    title: s.title || s.Title || '',
+    type: s.topic || s.Topic || s.type || s.Type || 'Session',
+    speaker: typeof s.speaker === 'string' ? s.speaker : s.speaker?.name || s.Speaker?.name || s.Speaker || '',
+    location: s.location || s.Location || '',
+    date: `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
+    time: time(start),
+    endTime: time(end)
+  };
+};
+
+const toBody = form => {
+  const startTime = new Date(`${form.date}T${form.time}`);
+  const endTime = new Date(`${form.date}T${form.endTime}`);
+  if (!form.title?.trim() || !form.type?.trim() || !form.speaker?.trim() || !form.location?.trim()) {
+    throw new Error('Complete all required session fields.');
+  }
+  if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime()) || endTime <= startTime) {
+    throw new Error('Enter a valid session date and time range.');
+  }
+  return {
+    title: form.title.trim(),
+    topic: form.type.trim(),
+    speaker: { name: form.speaker.trim() },
+    location: form.location.trim(),
+    startTime: startTime.toISOString(),
+    endTime: endTime.toISOString()
+  };
+};
+>>>>>>> 1b6abf1340cdb93b999e8df0f0c91b2e84e108cb
 
 const listFrom = response => {
   const data = response?.data ?? response;
@@ -64,10 +132,23 @@ const listAttendeeExpoSessions = async expoId => {
   return { data: sessions.map(session => ({ ...session, expoId: session.expoId || String(expoId) })) };
 };
 
+<<<<<<< HEAD
 const listAllAttendeeSessions = async () => {
   const { data: expos } = await expoApi.list();
   const lists = await Promise.all(expos.map(expo => listAttendeeExpoSessions(expo.id)));
   return { data: lists.flatMap(response => response.data) };
+=======
+const listForOrganizerExpo = async expoId => {
+  const { data: response } = await authRequest('GET', organizerSessionPath(expoId));
+  const data = response?.data || response;
+  const sessions = Array.isArray(data)
+    ? data
+    : data?.Sessions || data?.ExpoSessions || data?.Data || data?.sessions || data?.expoSessions;
+  if (!Array.isArray(sessions)) {
+    throw new Error('The organizer expo sessions response did not contain a session list.');
+  }
+  return { data: sessions.map(session => toUi({ ...session, expoId: session.expoId || session.ExpoId || expoId })) };
+>>>>>>> 1b6abf1340cdb93b999e8df0f0c91b2e84e108cb
 };
 
 const listOrganizerSessions = async () => {
@@ -89,6 +170,7 @@ const attendeeResource = (resource, id) =>
 
 export const scheduleApi = {
   listAttendeeExpoSessions,
+<<<<<<< HEAD
   list: () => {
     const role = currentRole();
     if (role === 'organizer') return listOrganizerSessions();
@@ -124,3 +206,43 @@ export const scheduleApi = {
     return authRequest('DELETE', `/organizer/delete-expo-session/${expoId}/${sessionId}`);
   }
 };
+=======
+  listForExpo: listForOrganizerExpo,
+  list: async () => {
+    if (!isOrganizer()) return mockApi.request('get', 'schedules');
+    const { data: expos } = await expoApi.listManaged();
+    if (!Array.isArray(expos)) throw new Error('The organizer expo response did not contain an expo list.');
+    const results = await Promise.all(expos.map(expo => listForOrganizerExpo(expo.id)));
+    return { data: results.flatMap(result => result.data) };
+  },
+  get: async (expoId, sessionId) => {
+    if (!isOrganizer()) return mockApi.request('get', 'schedules', null, sessionId);
+    const { data: response } = await authRequest('GET', organizerSessionPath(expoId, sessionId));
+    const data = response?.data || response;
+    const session = data?.Session || data?.ExpoSession || data?.Data || data?.session || data;
+    if (!session || typeof session !== 'object') throw new Error('The expo session details response was invalid.');
+    return { data: toUi({ ...session, expoId: session.expoId || session.ExpoId || expoId }) };
+  },
+  create: async data => {
+    if (!isOrganizer()) return mockApi.request('post', 'schedules', data);
+    if (data?.expoId == null || !String(data.expoId).trim()) throw new Error('A valid expo ID is required.');
+    return authRequest(
+      'POST',
+      `/organizer/expo-session/${encodeURIComponent(String(data.expoId).trim())}`,
+      toBody(data)
+    );
+  },
+  update: async (id, data) => {
+    if (!isOrganizer()) return mockApi.request('put', 'schedules', data, id);
+    const expoId = data?.expoId || expoOfSession.get(String(id));
+    return authRequest('PUT', organizerWritePath('update', expoId, id), toBody(data));
+  },
+  remove: async (id, expoId) => {
+    if (!isOrganizer()) return mockApi.request('delete', 'schedules', null, id);
+    return authRequest(
+      'DELETE',
+      organizerWritePath('delete', expoId || expoOfSession.get(String(id)), id)
+    );
+  }
+};
+>>>>>>> 1b6abf1340cdb93b999e8df0f0c91b2e84e108cb

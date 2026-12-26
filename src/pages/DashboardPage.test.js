@@ -33,7 +33,15 @@ jest.mock('../api/expoApi', () => ({
     createManaged: jest.fn(),
     publishManaged: jest.fn(),
     updateManaged: jest.fn(),
-    archiveManaged: jest.fn()
+    archiveManaged: jest.fn(),
+    getExpoApplications: jest.fn(),
+    getApprovedExpoApplications: jest.fn(),
+    getRejectedExpoApplications: jest.fn(),
+    getExpoApplication: jest.fn(),
+    approveExpoApplication: jest.fn(),
+    rejectExpoApplication: jest.fn(),
+    getExpoApplicationDocuments: jest.fn(),
+    getExpoApplicationDocumentUrl: jest.fn()
   }
 }));
 jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
@@ -144,6 +152,70 @@ test('opens floor management from the organizer sidebar', async () => {
   fireEvent.click(screen.getByRole('button', { name: /Floors/ }));
   expect(await screen.findByRole('heading', { name: 'Floor management' })).toBeInTheDocument();
   expect(await screen.findByText('Ground Floor')).toBeInTheDocument();
+});
+
+test('opens the organizer exhibitor management page from the sidebar', async () => {
+  jest.spyOn(exhibitorApi, 'getApplications').mockResolvedValue({
+    data: [{
+      id: 'application-1',
+      userId: 'user-1',
+      company: 'Northstar Events',
+      contact: 'Alex Carter',
+      email: 'alex@example.com',
+      status: 'Pending'
+    }]
+  });
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Exhibitors' }));
+  expect(await screen.findByRole('heading', { name: 'Exhibitor management' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Northstar Events' })).toBeInTheDocument();
+});
+
+test('opens expo application management from the organizer sidebar', async () => {
+  expoApi.getExpoApplications.mockResolvedValue({ data: [] });
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Expo Applications' }));
+
+  expect(await screen.findByRole('heading', { name: 'Expo application management' })).toBeInTheDocument();
+  expect(await screen.findByText('No expo applications match this view.')).toBeInTheDocument();
+});
+
+test('opens organizer attendee account management without replacing ticket check-in', async () => {
+  jest.spyOn(attendeeApi, 'getOrganizerPendingAttendees').mockResolvedValue({ data: [] });
+  jest.spyOn(attendeeApi, 'getOrganizerAttendeeSummary').mockResolvedValue({
+    data: { TotalAttendees: 4, PendingAttendees: 1, ActiveAttendees: 3, SuspendedAttendees: 0 }
+  });
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Attendees' }));
+  expect(await screen.findByRole('heading', { name: 'Ticket sales & check-in' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Attendee accounts' }));
+
+  expect(await screen.findByText('4')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Attendee management' })).toBeInTheDocument();
 });
 
 test('shows exhibitor status on the attendee dashboard without opening the application dialog', async () => {

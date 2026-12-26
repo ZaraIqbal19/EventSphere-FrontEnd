@@ -6,10 +6,15 @@ const currentRole = () => JSON.parse(localStorage.getItem('eventsphere_user') ||
 
 export const feedbackApi = {
   list: async () => {
+<<<<<<< HEAD
     const role = currentRole();
+=======
+    const role = JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role;
+>>>>>>> 1b6abf1340cdb93b999e8df0f0c91b2e84e108cb
     if (role === 'attendee') return { data: [] };
     if (role !== 'organizer') throw new Error('Feedback is not available for this account role.');
 
+<<<<<<< HEAD
     const { data } = await authRequest('GET', '/organizer/feedback?limit=50');
     if (!Array.isArray(data?.Feedback)) {
       throw new Error('The organizer feedback response did not contain a feedback list.');
@@ -22,6 +27,24 @@ export const feedbackApi = {
         rating: item.rating,
         status: 'Received',
         date: new Date(item.createdAt).toLocaleDateString()
+=======
+    const { data: response } = await authRequest('GET', '/organizer/feedback');
+    const data = response?.data || response;
+    const feedback = Array.isArray(data)
+      ? data
+      : data?.Feedback || data?.Data || data?.feedback || data?.data;
+    if (!Array.isArray(feedback)) throw new Error('The organizer feedback response did not contain a feedback list.');
+    return {
+      data: feedback.map(item => ({
+        ...item,
+        id: item._id || item.id || '',
+        type: item.name || item.Name || item.email || item.Email || 'User',
+        message: item.message || item.Message || '',
+        status: item.role || item.Role || item.status || item.Status || 'Received',
+        date: item.createdAt || item.CreatedAt
+          ? new Date(item.createdAt || item.CreatedAt).toLocaleDateString()
+          : '—'
+>>>>>>> 1b6abf1340cdb93b999e8df0f0c91b2e84e108cb
       }))
     };
   },
