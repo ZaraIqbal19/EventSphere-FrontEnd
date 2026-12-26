@@ -142,6 +142,50 @@ test('saves organizer-configured PKR ticket prices and capacities to the API', a
   });
 });
 
+test('uploads expo images and ticket fields as multipart form data', async () => {
+  localStorage.setItem('eventsphere_token', 'organizer-token');
+  const imageFile = new File(['banner'], 'expo-banner.png', { type: 'image/png' });
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
+    Expo: { ...expo, _id: 'created-expo', status: 'draft', image: { url: 'https://cdn.example.com/expo.png' } }
+  }));
+
+  const result = await expoApi.createManaged({
+    title: expo.title,
+    theme: expo.theme,
+    location: expo.location,
+    description: expo.description,
+    date: '2027-03-15',
+    endDate: '2027-03-15',
+    ticketPrice: 1000,
+    ticketCapacity: 5000,
+    ticketTypes: [{ id: 'general-admission', name: 'General', price: 1000, capacity: 5000 }],
+    imageFile
+  });
+
+  const [url, options] = fetchMock.mock.calls[0];
+  expect(url).toBe('https://event-sphere-backend-mauve.vercel.app/organizer/create-expos');
+  expect(options.body).toBeInstanceOf(FormData);
+  expect(options.body.get('image')).toBe(imageFile);
+  expect(JSON.parse(options.body.get('ticketTypes'))).toEqual([
+    { id: 'general-admission', name: 'General', price: 1000, capacity: 5000 }
+  ]);
+  expect(options.headers).not.toHaveProperty('Content-Type');
+  expect(result.data).toMatchObject({
+    id: 'created-expo',
+    imageUrl: 'https://cdn.example.com/expo.png'
+  });
+
+  await expoApi.updateManaged('expo-1', { title: 'Updated expo', status: 'Completed', imageFile });
+  const updateOptions = fetchMock.mock.calls[1][1];
+  expect(fetchMock.mock.calls[1][0]).toBe(
+    'https://event-sphere-backend-mauve.vercel.app/organizer/update-expo/expo-1'
+  );
+  expect(updateOptions.body).toBeInstanceOf(FormData);
+  expect(updateOptions.body.get('image')).toBe(imageFile);
+  expect(updateOptions.body.get('status')).toBe('completed');
+  expect(updateOptions.headers).not.toHaveProperty('Content-Type');
+});
+
 test('loads attendee expos from the attendee list endpoint', async () => {
   localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
@@ -206,7 +250,7 @@ test('loads upcoming attendee expos from their dedicated endpoint', async () => 
 test('loads attendee expo details from the expo-id endpoint', async () => {
   localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
-    Expo: { ...expo, status: 'published' },
+    Expo: { ...expo, status: 'published', image: { url: 'https://cdn.example.com/expo.jpg' } },
     Registered: true
   }));
 
@@ -219,7 +263,49 @@ test('loads attendee expo details from the expo-id endpoint', async () => {
   expect(result.data).toMatchObject({
     id: 'expo-1',
     status: 'Published',
+    imageUrl: 'https://cdn.example.com/expo.jpg',
     registered: true
+  });
+});
+
+test('loads exhibitor expo details from the published expo endpoint', async () => {
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'exhibitor' }));
+  localStorage.setItem('eventsphere_token', 'exhibitor-token');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
+    Expo: { ...expo, _id: 'expo-1', status: 'published', image: { url: 'https://cdn.example.com/expo.jpg' } }
+  }));
+
+  const result = await expoApi.get('expo-1');
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/exhibitor/expo-details/expo-1',
+    expect.objectContaining({
+      method: 'GET',
+      headers: expect.objectContaining({ Authorization: 'Bearer exhibitor-token' })
+    })
+  );
+  expect(result.data).toMatchObject({
+    id: 'expo-1',
+    imageUrl: 'https://cdn.example.com/expo.jpg'
+  });
+});
+
+test('loads public expo details from the public event API instead of mock data', async () => {
+  localStorage.removeItem('eventsphere_token');
+  localStorage.removeItem('eventsphere_user');
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
+    Expos: [{ ...expo, _id: 'expo-1', status: 'published', ticketTypes: [{ id: 'general-admission', name: 'General', price: 1000, capacity: 50, remaining: 42 }] }]
+  }));
+
+  const result = await expoApi.get('expo-1');
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/public/expos',
+    expect.objectContaining({ method: 'GET' })
+  );
+  expect(result.data).toMatchObject({
+    id: 'expo-1',
+    ticketTypes: [{ id: 'general-admission', remaining: 42 }]
   });
 });
 

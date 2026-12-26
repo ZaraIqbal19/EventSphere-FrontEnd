@@ -118,7 +118,9 @@ const toExpo = expo => {
     description: expo.description || expo.Description || '',
     status: expo.status || expo.Status || 'Unknown',
     startDate: expo.startDate || expo.StartDate || expo.date || expo.Date || '',
-    endDate: expo.endDate || expo.EndDate || ''
+    endDate: expo.endDate || expo.EndDate || '',
+    imageUrl: expo.imageUrl || expo.imageURL || expo.coverImageUrl || expo.bannerUrl
+      || (typeof expo.image === 'string' ? expo.image : expo.image?.url) || ''
   };
 };
 

@@ -1,6 +1,5 @@
 import { authRequest, send } from './apiClient';
 import { createService } from './serviceFactory';
-import { mockApi } from './mockApi';
 
 const BASE = '/organizer';
 const toUiStatus = { draft: 'Planning', published: 'Published', completed: 'Completed', cancelled: 'Cancelled' };
@@ -37,6 +36,10 @@ const toExpo = (expo, extra = {}) => {
   const start = splitDate(source.startDate || source.StartDate);
   const end = splitDate(source.endDate || source.EndDate);
   const rawStatus = source.status ?? source.Status;
+  const imageUrl = source.imageUrl || source.imageURL || source.coverImageUrl
+    || source.coverImage || source.bannerImage || source.bannerUrl
+    || (typeof source.image === 'string' ? source.image : source.image?.url)
+    || '';
   return {
     ...source,
     id: idFrom(source._id || source.id || source.expoId || source.ExpoId || source.ExpoID || source.expoID),
@@ -59,8 +62,9 @@ const toExpo = (expo, extra = {}) => {
     startTime: start.time,
     endDate: end.date,
     endTime: end.time,
-    exhibitors: 0,
-    attendees: 0,
+    imageUrl,
+    exhibitors: source.exhibitors ?? source.Exhibitors ?? 0,
+    attendees: source.attendees ?? source.Attendees ?? 0,
     ...extra
   };
 };
@@ -88,6 +92,21 @@ const toBody = form => {
   if (form.date) body.startDate = toIso(form.date, form.startTime || '09:00');
   if (form.endDate) body.endDate = toIso(form.endDate, form.endTime || '18:00');
   return body;
+};
+
+const toRequestBody = (form, extraFields = {}) => {
+  const body = { ...toBody(form), ...extraFields };
+  if (!form.imageFile) return body;
+  if (typeof File === 'undefined' || !(form.imageFile instanceof File)) {
+    throw new Error('Choose a valid expo image file.');
+  }
+
+  const formData = new FormData();
+  Object.entries(body).forEach(([key, value]) => {
+    formData.append(key, key === 'ticketTypes' ? JSON.stringify(value) : String(value));
+  });
+  formData.append('image', form.imageFile);
+  return formData;
 };
 
 const listManagedFrom = async endpoint => {
@@ -131,7 +150,7 @@ const getManaged = async id => {
 };
 
 const createManaged = async form => {
-  const { data } = await authRequest('POST', `${BASE}/create-expos`, toBody(form));
+  const { data } = await authRequest('POST', `${BASE}/create-expos`, toRequestBody(form));
   const created = getExpoFromResponse(data);
   return { data: toExpo(created) };
 };
@@ -142,10 +161,10 @@ const putExpo = async (id, body) => {
   return { data: expo?.startDate || expo?.endDate ? toExpo(expo) : expo };
 };
 
-const updateManaged = (id, form) => putExpo(id, {
-  ...toBody(form),
-  ...(toApiStatus[form.status] && { status: toApiStatus[form.status] })
-});
+const updateManaged = (id, form) => putExpo(
+  id,
+  toRequestBody(form, toApiStatus[form.status] ? { status: toApiStatus[form.status] } : {})
+);
 
 const archiveManaged = async id => {
   const { data } = await authRequest('DELETE', `${BASE}/delete-expo/${id}`);
@@ -155,8 +174,10 @@ const archiveManaged = async id => {
 
 const publishManaged = id => authRequest('PUT', `${BASE}/publish-expo/${id}/`);
 
-const isAttendee = () =>
-  JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role?.toLowerCase() === 'attendee';
+const getCurrentRole = () =>
+  JSON.parse(localStorage.getItem('eventsphere_user') || 'null')?.role?.toLowerCase();
+
+const isAttendee = () => getCurrentRole() === 'attendee';
 
 const fromAttendee = expo => {
   const id = idFrom(expo?._id ?? expo?.id ?? expo?.expoId ?? expo?.ExpoId ?? expo?.ExpoID ?? expo?.expoID);
@@ -304,17 +325,28 @@ const getExpoApplicationDocumentUrl = async (applicationId, documentId) => {
 };
 
 const getEvent = async id => {
-  if (!isAttendee()) return mockApi.request('get', 'expos', null, id);
   if (id == null || !String(id).trim()) throw new Error('A valid expo ID is required.');
-  const { data } = await authRequest('GET', `/attendee/expos/${encodeURIComponent(id)}`);
-  const response = data?.data || data;
-  const expo = response?.Expo || response?.expo || response;
-  return {
-    data: {
-      ...fromAttendee(expo),
-      registered: response?.Registered ?? response?.registered
-    }
-  };
+  const expoId = encodeURIComponent(String(id).trim());
+  if (isAttendee()) {
+    const { data } = await authRequest('GET', `/attendee/expos/${expoId}`);
+    const response = data?.data || data;
+    const expo = response?.Expo || response?.expo || response;
+    return {
+      data: {
+        ...fromAttendee(expo),
+        registered: response?.Registered ?? response?.registered
+      }
+    };
+  }
+  if (getCurrentRole() === 'exhibitor') {
+    const { data } = await authRequest('GET', `/exhibitor/expo-details/${expoId}`);
+    return { data: fromAttendee(getExpoFromResponse(data)) };
+  }
+
+  const { data } = await listPublicExpos();
+  const expo = data.find(item => item.id === String(id).trim());
+  if (!expo) throw new Error('Expo not found.');
+  return { data: expo };
 };
 
 
@@ -322,7 +354,7 @@ export const expoApi = {
   ...createService('expos'),
   list: listEvents,
   listUpcoming: listUpcomingEvents,
-  get: getEvent, // public/exhibitor screens are still on mock data
+  get: getEvent,
   register: id => authRequest('POST', `/attendee/register-expo/${encodeURIComponent(id)}`),
   unregister: id => authRequest('DELETE', `/attendee/cancel-expo-registration/${encodeURIComponent(id)}`),
   listManaged,
