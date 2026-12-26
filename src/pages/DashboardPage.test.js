@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { analyticsApi } from '../api/analyticsApi';
 import { attendeeApi } from '../api/attendeeApi';
+import { bookingApi } from '../api/bookingApi';
 import { exhibitorApi } from '../api/exhibitorApi';
 import { expoApi } from '../api/expoApi';
 import { notificationApi } from '../api/notificationApi';
@@ -196,7 +197,48 @@ test('opens expo application management from the organizer sidebar', async () =>
   expect(await screen.findByText('No expo applications match this view.')).toBeInTheDocument();
 });
 
-test('opens organizer attendee account management without replacing ticket check-in', async () => {
+test('renders live ticket bookings instead of mock attendee rows', async () => {
+  jest.spyOn(bookingApi, 'getOrganizerBookings').mockResolvedValue({
+    data: [{
+      id: 'booking-1',
+      eventId: 'expo-1',
+      fullName: 'Live Attendee',
+      email: 'live@example.com',
+      eventTitle: 'Live Expo',
+      ticketType: 'Standard',
+      quantity: 1,
+      paymentStatus: 'Paid',
+      status: 'Confirmed',
+      bookedAt: '2026-08-20',
+      tickets: [{ ticketId: 'ticket-1', checkedInAt: null }]
+    }]
+  });
+  expoApi.list.mockResolvedValue({
+    data: [{
+      id: 'expo-1',
+      title: 'Live Expo',
+      status: 'Published',
+      ticketTypes: [{ id: 'standard', name: 'Standard', price: 2000, capacity: 20 }]
+    }]
+  });
+  render(
+    <MemoryRouter
+      initialEntries={['/organizer']}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      <DashboardPage />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Attendees' }));
+
+  expect(await screen.findByText('Live Attendee')).toBeInTheDocument();
+  expect(screen.getByText('1 booked · 19 remaining')).toBeInTheDocument();
+  expect(screen.queryByText('Ava Thompson')).not.toBeInTheDocument();
+});
+
+test('loads ticket bookings and opens attendee account management', async () => {
+  jest.spyOn(bookingApi, 'getOrganizerBookings').mockResolvedValue({ data: [] });
   jest.spyOn(attendeeApi, 'getOrganizerPendingAttendees').mockResolvedValue({ data: [] });
   jest.spyOn(attendeeApi, 'getOrganizerAttendeeSummary').mockResolvedValue({
     data: { TotalAttendees: 4, PendingAttendees: 1, ActiveAttendees: 3, SuspendedAttendees: 0 }
@@ -211,7 +253,7 @@ test('opens organizer attendee account management without replacing ticket check
   );
 
   fireEvent.click(screen.getByRole('button', { name: 'Attendees' }));
-  expect(await screen.findByRole('heading', { name: 'Ticket sales & check-in' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Ticket bookings' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Attendee accounts' }));
 
   expect(await screen.findByText('4')).toBeInTheDocument();

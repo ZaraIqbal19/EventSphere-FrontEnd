@@ -41,6 +41,56 @@ test('loads PKR ticket availability from the attendee API', async () => {
   );
 });
 
+test('loads paginated ticket bookings for the organizer from the live API', async () => {
+  localStorage.setItem('eventsphere_token', 'organizer-token');
+  const responses = [
+    {
+      Page: 1,
+      Limit: 50,
+      Total: 2,
+      Bookings: [{
+        _id: 'booking-1',
+        eventId: 'expo-1',
+        fullName: 'Alex Carter',
+        eventTitle: 'Tech Expo',
+        status: 'Confirmed',
+        bookedAt: '2026-08-20T10:00:00.000Z',
+        tickets: [{ ticketId: 'ticket-1', checkedInAt: null }]
+      }]
+    },
+    {
+      Page: 2,
+      Limit: 50,
+      Total: 2,
+      Bookings: [{
+        _id: 'booking-2',
+        eventId: 'expo-2',
+        fullName: 'Taylor Reed',
+        eventTitle: 'Design Expo',
+        status: 'Cancelled',
+        createdAt: '2026-08-21T10:00:00.000Z',
+        tickets: []
+      }]
+    }
+  ];
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async () => ({
+    ok: true,
+    json: async () => responses.shift()
+  }));
+
+  const result = await bookingApi.getOrganizerBookings();
+
+  expect(fetchMock.mock.calls.map(([url, options]) => `${url}|${options.method}`)).toEqual([
+    'https://event-sphere-backend-mauve.vercel.app/organizer/ticket-bookings?page=1&limit=50|GET',
+    'https://event-sphere-backend-mauve.vercel.app/organizer/ticket-bookings?page=2&limit=50|GET'
+  ]);
+  expect(result.data).toMatchObject([
+    { id: 'booking-1', eventId: 'expo-1', fullName: 'Alex Carter', status: 'Confirmed' },
+    { id: 'booking-2', eventId: 'expo-2', fullName: 'Taylor Reed', bookedAt: '2026-08-21T10:00:00.000Z' }
+  ]);
+  expect(fetchMock.mock.calls.every(([, options]) => options.headers.Authorization === 'Bearer organizer-token')).toBe(true);
+});
+
 test('creates bookings and records a selected simulated payment through the API', async () => {
   const booking = {
     id: 'booking-1',

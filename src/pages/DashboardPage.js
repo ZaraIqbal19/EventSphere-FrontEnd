@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   FiActivity, FiBell, FiCalendar, FiChevronDown, FiGrid, FiHelpCircle, FiHome, FiInbox,
   FiLogOut, FiMap, FiMapPin, FiMenu, FiMessageCircle, FiSearch, FiUsers, FiBarChart2,
-  FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiBookmark, FiBriefcase, FiSend, FiUpload, FiLayers, FiDollarSign,
+  FiPlus, FiEdit2, FiTrash2, FiCheck, FiBookmark, FiBriefcase, FiSend, FiUpload, FiLayers, FiDollarSign,
   FiCheckCircle
 } from 'react-icons/fi';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -606,13 +606,12 @@ function Attendees({ notify }) {
       </div>
       {section === 'accounts'
         ? <AttendeeAccountManagement notify={notify} />
-        : <AttendeeRegistrations notify={notify} />}
+        : <AttendeeRegistrations />}
     </>
   );
 }
 
-function AttendeeRegistrations({notify}) {
-  const [items,setItems]=useState([]);
+function AttendeeRegistrations() {
   const [bookings,setBookings]=useState([]);
   const [events,setEvents]=useState([]);
   const [loading,setLoading]=useState(true);
@@ -622,31 +621,15 @@ function AttendeeRegistrations({notify}) {
   const load=()=>{
     setLoading(true);
     setError('');
-    Promise.all([attendeeApi.list(),bookingApi.getOrganizerBookings(),expoApi.list()])
-      .then(([attendeeResponse,bookingResponse,eventResponse])=>{
-        setItems(attendeeResponse.data);
+    Promise.all([bookingApi.getOrganizerBookings(),expoApi.list()])
+      .then(([bookingResponse,eventResponse])=>{
         setBookings(bookingResponse.data);
         setEvents(eventResponse.data);
       })
-      .catch(loadError=>setError(loadError?.message||'Attendee ticket sales could not be loaded.'))
+      .catch(loadError=>setError(loadError?.message||'Ticket bookings could not be loaded.'))
       .finally(()=>setLoading(false));
   };
   useEffect(()=>{load()},[]);
-  const updateStatus=async(item,nextStatus)=>{
-    if(item.verificationToken){
-      const response=await bookingApi.checkInTicket(item.verificationToken);
-      setBookings(all=>all.map(booking=>booking.id===item.bookingId?{
-        ...booking,
-        tickets:booking.tickets.map(ticket=>ticket.ticketId===item.ticketId
-          ?{...ticket,checkedInAt:response.data.checkedInAt}
-          :ticket)
-      }:booking));
-    }else{
-      await attendeeApi.patch(item.id,{status:nextStatus});
-      setItems(all=>all.map(attendee=>attendee.id===item.id?{...attendee,status:nextStatus}:attendee));
-    }
-    notify(nextStatus==='Checked in'?`${item.name} checked in`:`${item.name}'s registration cancelled`);
-  };
   const bookingRows=bookings.flatMap(booking=>{
     if(booking.tickets?.length){
       return booking.tickets.map((ticket,index)=>({
@@ -658,8 +641,9 @@ function AttendeeRegistrations({notify}) {
         ticketType:booking.ticketType,
         quantity:`${index+1} of ${booking.quantity}`,
         ticketId:ticket.ticketId,
-        verificationToken:ticket.verificationToken,
-        paymentStatus:booking.paymentStatus,
+        paymentStatus:booking.isDemoPayment&&booking.paymentStatus==='Paid'
+          ?'Demo payment (no charge)'
+          :booking.paymentStatus,
         registeredAt:booking.bookedAt?.slice(0,10)||'',
         status:ticket.checkedInAt?'Checked in':'Registered'
       }));
@@ -676,31 +660,31 @@ function AttendeeRegistrations({notify}) {
       status:booking.status==='Pending Payment'?'Pending payment':booking.status==='Confirmed'?'Unverified legacy booking':booking.status||'Unknown'
     }];
   });
-  const registrations=[...items,...bookingRows];
+  const registrations=bookingRows;
   const filtered=registrations.filter(item=>(status==='All statuses'||item.status===status)&&`${item.name} ${item.email} ${item.event}`.toLowerCase().includes(query.toLowerCase()));
   const ticketSales=events.filter(event=>event.status?.toLowerCase()==='published').map(event=>{
-    const sold=bookings.filter(booking=>booking.eventId===event.id&&booking.status==='Confirmed'&&booking.paymentStatus!=='Pending'&&booking.tickets?.length)
+    const booked=bookings.filter(booking=>booking.eventId===event.id&&booking.status==='Confirmed'&&booking.paymentStatus!=='Pending'&&booking.tickets?.length)
       .reduce((total,booking)=>total+Number(booking.quantity||0),0);
     const capacity=getTicketTypes(event).reduce((total,ticket)=>total+Number(ticket.capacity||0),0);
-    return {event,sold,capacity,available:Math.max(0,capacity-sold)};
+    return {event,booked,capacity,remaining:Math.max(0,capacity-booked)};
   });
   return <>
-    <PageHeading eyebrow="Guest operations" title="Ticket sales & check-in" />
+    <PageHeading eyebrow="Guest operations" title="Ticket bookings" />
     <div className="attendee-summary" aria-label="Attendee registration summary">
-      <span><b>{registrations.length}</b> visible registrations</span>
+      <span><b>{registrations.length}</b> visible tickets and bookings</span>
       <span><b>{registrations.filter(item=>item.status==='Checked in').length}</b> checked in</span>
       <span><b>{registrations.filter(item=>item.status==='Registered').length}</b> awaiting check-in</span>
     </div>
     <section className="organizer-ticket-capacity" aria-label="Event ticket capacity">
-      {ticketSales.map(({event,sold,capacity,available})=><article className="panel" key={event.id}>
-        <div><strong>{event.title}</strong><small>{sold} sold · {available} remaining</small></div>
-        <progress value={Math.min(sold,capacity)} max={capacity||1} aria-label={`${event.title} ticket capacity`} />
+      {ticketSales.map(({event,booked,capacity,remaining})=><article className="panel" key={event.id}>
+        <div><strong>{event.title}</strong><small>{booked} booked · {remaining} remaining</small></div>
+        <progress value={Math.min(booked,capacity)} max={capacity||1} aria-label={`${event.title} ticket capacity`} />
         <span>{capacity} capacity</span>
       </article>)}
     </section>
     {error&&<p className="events-status events-error" role="alert">{error}<button className="btn btn-outline-dark" type="button" onClick={load}>Retry</button></p>}
     {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input aria-label="Search attendees" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search name, email or event" /></div><select aria-label="Filter attendees by status" value={status} onChange={event=>setStatus(event.target.value)}><option>All statuses</option><option>Registered</option><option>Checked in</option><option>Cancelled</option><option>Pending payment</option></select></div>
-      <div className="table-responsive"><table><thead><tr><th>Attendee</th><th>Event</th><th>Ticket / Qty</th><th>Payment</th><th>Registered</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><b>{item.name}</b><small>{item.email}</small></td><td>{item.event}</td><td>{item.ticketType}<small>{item.quantity ? `${item.quantity} ticket${Number(item.quantity)===1?'':'s'}` : item.ticketId}</small></td><td>{item.paymentStatus||'—'}</td><td>{item.registeredAt}</td><td><span className={`status ${item.status.toLowerCase().replace(/\s+/g,'-')}`}>{item.status}</span></td><td><div className="row-actions">{item.status==='Registered'&&<button aria-label={`Check in ${item.name}`} onClick={()=>updateStatus(item,'Checked in')}><FiCheck/></button>}{!item.verificationToken&&item.status!=='Cancelled'&&<button aria-label={`Cancel ${item.name}`} onClick={()=>updateStatus(item,'Cancelled')}><FiX/></button>}</div></td></tr>)}</tbody></table>{filtered.length===0&&<div className="empty-table">No attendees match your filters.</div>}</div></div>}
+      <div className="table-responsive"><table><thead><tr><th>Attendee</th><th>Event</th><th>Ticket / Qty</th><th>Payment</th><th>Registered</th><th>Status</th></tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><b>{item.name}</b><small>{item.email}</small></td><td>{item.event}</td><td>{item.ticketType}<small>{item.quantity ? `${item.quantity} ticket${Number(item.quantity)===1?'':'s'}` : item.ticketId}</small></td><td>{item.paymentStatus||'—'}</td><td>{item.registeredAt}</td><td><span className={`status ${item.status.toLowerCase().replace(/\s+/g,'-')}`}>{item.status}</span></td></tr>)}</tbody></table>{filtered.length===0&&<div className="empty-table">No attendees match your filters.</div>}</div></div>}
   </>;
 }
 
