@@ -123,7 +123,7 @@ test('loads dashboard on organizer entry and summary metrics on the overview', a
 
   const totalEventsCard = await screen.findByText('Total events');
   expect(within(totalEventsCard.closest('article')).getByText('2')).toBeInTheDocument();
-  expect(await screen.findByRole('status')).toHaveTextContent('Organizer dashboard loaded.');
+  expect(screen.queryByText('Organizer dashboard loaded.')).not.toBeInTheDocument();
 });
 
 test('opens floor management from the organizer sidebar', async () => {

@@ -4606,3 +4606,372 @@ html[data-theme="dark"] .registration-detail-panel dd {
     font-size: 2.15rem;
   }
 }
+
+/* Organizer/admin dashboard: consistent, professional workspace styling */
+.role-organizer.dashboard-shell {
+  background:
+    radial-gradient(circle at 78% 5%, rgba(81, 67, 109, .07), transparent 24rem),
+    #f5f6f9;
+}
+
+.role-organizer .dashboard-sidebar {
+  border-right: 1px solid #e8e9ef;
+  background: #111827;
+  box-shadow: 12px 0 34px rgba(17, 24, 39, .08);
+}
+
+.role-organizer .dashboard-sidebar .brand,
+.role-organizer .dashboard-sidebar .brand:hover {
+  color: #fff;
+}
+
+.role-organizer .dashboard-sidebar .brand-mark {
+  color: #fff;
+  background: #66558d;
+}
+
+.role-organizer .dashboard-sidebar .role-label {
+  color: #8f98aa;
+}
+
+.role-organizer .dashboard-sidebar nav {
+  gap: 4px;
+  padding-right: 2px;
+  overflow-y: auto;
+}
+
+.role-organizer .dashboard-sidebar nav button {
+  min-height: 40px;
+  height: auto;
+  color: #abb4c6;
+  border-radius: 9px;
+  font-size: .78rem;
+  font-weight: 650;
+}
+
+.role-organizer .dashboard-sidebar nav button:hover,
+.role-organizer .dashboard-sidebar nav button.active {
+  color: #fff;
+  background: #66558d;
+  box-shadow: inset 3px 0 0 #c9b8ed;
+}
+
+.role-organizer .sidebar-profile {
+  color: #fff;
+  border-color: #2a3344;
+  background: #192233;
+}
+
+.role-organizer .sidebar-profile small {
+  color: #98a3b8;
+}
+
+.role-organizer .profile-avatar {
+  color: #fff;
+  background: #66558d;
+}
+
+.role-organizer .dashboard-header {
+  height: 68px;
+  border-bottom: 1px solid #e8e9ef;
+  background: rgba(255, 255, 255, .94);
+  backdrop-filter: blur(14px);
+}
+
+.role-organizer .dashboard-content {
+  max-width: 1500px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 34px 36px 56px;
+}
+
+.role-organizer .page-heading {
+  align-items: center;
+  margin-bottom: 28px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e7e9f0;
+}
+
+.role-organizer .page-heading h1 {
+  color: #172033;
+  font-family: "Segoe UI", Inter, system-ui, sans-serif;
+  font-size: clamp(1.8rem, 3vw, 2.35rem);
+  font-weight: 750;
+  letter-spacing: -.035em;
+  line-height: 1.1;
+}
+
+.role-organizer .page-heading .eyebrow,
+.role-organizer .eyebrow {
+  color: #66558d;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.role-organizer .stat-grid {
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.role-organizer .stat-card,
+.role-organizer .panel,
+.role-organizer .table-panel,
+.role-organizer .floor-layout > *,
+.role-organizer .schedule-layout > *,
+.role-organizer .profile-layout > *,
+.role-organizer .feedback-layout > *,
+.role-organizer .communication-layout > *,
+.role-organizer .exhibitor-directory,
+.role-organizer .notifications-page article {
+  border-color: #e5e7ef;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 28px rgba(23, 32, 51, .045);
+}
+
+.role-organizer .stat-card {
+  min-height: 126px;
+  align-items: flex-start;
+  border-top: 3px solid #66558d;
+}
+
+.role-organizer .stat-icon {
+  width: 42px;
+  height: 42px;
+  color: #66558d;
+  border-radius: 11px;
+  background: #f0edf7;
+}
+
+.role-organizer .stat-card small {
+  color: #727a8c;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.role-organizer .stat-card strong {
+  color: #172033;
+  font-size: 1.72rem;
+  letter-spacing: -.035em;
+}
+
+.role-organizer .stat-card span {
+  color: #7d8495;
+  line-height: 1.35;
+}
+
+.role-organizer .panel-head {
+  border-bottom-color: #eceef4;
+}
+
+.role-organizer .panel-head span {
+  color: #66558d;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+
+.role-organizer .panel-head h3 {
+  color: #172033;
+  font-family: "Segoe UI", Inter, system-ui, sans-serif;
+  font-weight: 750;
+  letter-spacing: -.02em;
+}
+
+.role-organizer .activity-list b,
+.role-organizer .table-panel td,
+.role-organizer .timeline article div h3,
+.role-organizer .profile-card h2,
+.role-organizer .feedback-history h3,
+.role-organizer .conversation-head b,
+.role-organizer .chat-head b {
+  color: #172033;
+}
+
+.role-organizer .activity-list small,
+.role-organizer .table-panel td small,
+.role-organizer .timeline article div p,
+.role-organizer .profile-card p,
+.role-organizer .feedback-history article p {
+  color: #70788a;
+}
+
+.role-organizer .activity-list > div > span {
+  color: #66558d;
+  background: #f0edf7;
+}
+
+.role-organizer .table-toolbar,
+.role-organizer .directory-toolbar,
+.role-organizer .panel-head,
+.role-organizer .table-panel th,
+.role-organizer .table-panel td,
+.role-organizer .timeline article,
+.role-organizer .notifications-page article,
+.role-organizer .profile-card,
+.role-organizer .feedback-layout > *,
+.role-organizer .communication-layout > * {
+  border-color: #eceef4;
+}
+
+.role-organizer .table-panel th {
+  color: #6f7789;
+  background: #fafafe;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.role-organizer .table-panel tbody tr {
+  transition: background .16s;
+}
+
+.role-organizer .table-panel tbody tr:hover {
+  background: #faf9fd;
+}
+
+.role-organizer .table-search,
+.role-organizer .header-search,
+.role-organizer .conversation-search,
+.role-organizer .table-toolbar select,
+.role-organizer .directory-toolbar select,
+.role-organizer .panel-head select {
+  border-color: #dcdee7;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.role-organizer .table-search:focus-within,
+.role-organizer .header-search:focus-within,
+.role-organizer .conversation-search:focus-within {
+  border-color: #66558d;
+  box-shadow: 0 0 0 3px rgba(102, 85, 141, .1);
+}
+
+.role-organizer .status {
+  border: 1px solid transparent;
+  font-size: .67rem;
+  letter-spacing: .02em;
+}
+
+.role-organizer .status.pending,
+.role-organizer .status.planning {
+  border-color: #eee3b8;
+  background: #fff8df;
+  color: #80651f;
+}
+
+.role-organizer .status.published,
+.role-organizer .status.approved {
+  border-color: #cfe7df;
+  background: #edf8f4;
+  color: #28685a;
+}
+
+.role-organizer .btn-dark,
+.role-organizer .sign-in-button,
+.role-organizer .registration-submit {
+  border-radius: 9px;
+  box-shadow: 0 8px 18px rgba(25, 38, 62, .13);
+}
+
+.role-organizer .form-dialog,
+.role-organizer .confirm-dialog,
+.role-organizer .notification-popover {
+  border: 1px solid #e3e5ed;
+  border-radius: 16px;
+  box-shadow: 0 24px 70px rgba(23, 32, 51, .22);
+}
+
+.role-organizer .form-grid label,
+.role-organizer .profile-form label,
+.role-organizer .feedback-form label {
+  color: #30394d;
+  font-size: .79rem;
+  font-weight: 750;
+}
+
+.role-organizer .form-grid input,
+.role-organizer .form-grid textarea,
+.role-organizer .form-grid select,
+.role-organizer .profile-form input,
+.role-organizer .profile-form textarea,
+.role-organizer .feedback-form textarea,
+.role-organizer .auth-form input {
+  border-color: #dcdfe8;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.role-organizer .form-grid input:focus,
+.role-organizer .form-grid textarea:focus,
+.role-organizer .form-grid select:focus,
+.role-organizer .profile-form input:focus,
+.role-organizer .profile-form textarea:focus,
+.role-organizer .feedback-form textarea:focus {
+  border-color: #66558d;
+  box-shadow: 0 0 0 4px rgba(102, 85, 141, .1);
+}
+
+.role-organizer .floor-layout,
+.role-organizer .schedule-layout,
+.role-organizer .profile-layout,
+.role-organizer .feedback-layout,
+.role-organizer .communication-layout,
+.role-organizer .exhibitor-directory,
+.role-organizer .events-toolbar,
+.role-organizer .dashboard-grid {
+  gap: 18px;
+}
+
+.role-organizer .date-list button.active {
+  color: #66558d;
+  background: #f7f5fb;
+  border-radius: 9px;
+}
+
+.role-organizer .timeline-dot,
+.role-organizer .timeline-dot.workshop,
+.role-organizer .timeline-dot.panel {
+  background: #66558d;
+}
+
+.role-organizer .session-type,
+.role-organizer .floor-summary h3,
+.role-organizer .exhibitor-cards article h3 {
+  color: #66558d;
+}
+
+.role-organizer .chart-tooltip {
+  border: 1px solid #e3e5ed;
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(23, 32, 51, .14);
+}
+
+@media (max-width: 860px) {
+  .role-organizer .dashboard-content {
+    padding: 26px 18px 44px;
+  }
+
+  .role-organizer .dashboard-sidebar {
+    box-shadow: 12px 0 34px rgba(17, 24, 39, .22);
+  }
+}
+
+@media (max-width: 600px) {
+  .role-organizer .dashboard-content {
+    padding: 20px 12px 36px;
+  }
+
+  .role-organizer .page-heading h1 {
+    font-size: 1.72rem;
+  }
+
+  .role-organizer .stat-card {
+    min-height: 108px;
+  }
+}

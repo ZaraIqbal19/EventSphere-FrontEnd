@@ -128,7 +128,6 @@ export default function DashboardPage() {
   const [notificationsError, setNotificationsError] = useState('');
   const [notificationAttempt, setNotificationAttempt] = useState(0);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const [workspaceMessage, setWorkspaceMessage] = useState('');
   const [workspaceError, setWorkspaceError] = useState('');
   const [exhibitorStatus, setExhibitorStatus] = useState(null);
   const [exhibitorStatusLoading, setExhibitorStatusLoading] = useState(false);
@@ -169,9 +168,7 @@ export default function DashboardPage() {
     if (!isOrganizer(user.role)) return undefined;
     let active = true;
     analyticsApi.getAdminDashboard()
-      .then(response => {
-        if (active) setWorkspaceMessage(response.data?.Message || response.data?.message || '');
-      })
+      .then(() => {})
       .catch(error => {
         if (active) setWorkspaceError(error.message || 'Organizer dashboard could not be loaded.');
       });
@@ -253,7 +250,6 @@ export default function DashboardPage() {
           </section>
         )}
         {workspaceError && <p className="events-status events-error" role="alert">{workspaceError}</p>}
-        {workspaceMessage && <p className="events-status" role="status">{workspaceMessage}</p>}
         {notificationsError && <p className="events-status events-error" role="alert">{notificationsError} <button type="button" className="btn btn-outline-dark" onClick={() => setNotificationAttempt(attempt => attempt + 1)}>Retry</button></p>}
         <main className="dashboard-content">
           {module === 'overview' && <Overview role={user.role} user={user} />}
