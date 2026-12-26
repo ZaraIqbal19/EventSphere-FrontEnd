@@ -7,7 +7,7 @@ import { getPostAuthDestination } from '../../utils/returnLocation';
 import { authApi } from '../../api/authApi';
 
 export default function LoginPage() {
-  const [form, setForm] = useState({ email: 'organizer@eventsphere.com', password: 'Organizer@123' });
+  const [form, setForm] = useState({ email: '', password: '' });
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const [reactivationOpen, setReactivationOpen] = useState(false);
@@ -98,16 +98,16 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthLayout title="Sign in" subtitle="Access your EventSphere workspace.">
+    <AuthLayout title="Welcome back" subtitle="Sign in to continue to your EventSphere workspace.">
       {typeof location.state?.notice === 'string' && (
         <p className="form-success" role="status">{location.state.notice}</p>
       )}
       <form className="auth-form" onSubmit={submit}>
         {error && <div className="form-error" role="alert">{error}</div>}
-        <label htmlFor="login-email">Email address<input id="login-email" type="email" autoComplete="username" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" /></label>
+        <label htmlFor="login-email">Email address<input id="login-email" type="email" autoComplete="username" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="you@company.com" /></label>
         <label htmlFor="login-password">Password<div className="password-field"><input id="login-password" type={show ? 'text' : 'password'} autoComplete="current-password" required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder="Enter your password" /><button type="button" aria-label={show ? 'Hide password' : 'Show password'} onClick={() => setShow(!show)}>{show ? <FiEyeOff /> : <FiEye />}</button></div></label>
-        <div className="auth-options"><span className="default-role-note">Default demo role: Organizer</span><Link to="/forgot-password">Forgot password?</Link></div>
-        <button className="btn sign-in-button w-100" type="submit" disabled={loading}>{loading ? 'Signing you in…' : 'Sign in'}</button>
+        <div className="auth-options"><span></span><Link to="/forgot-password">Forgot password?</Link></div>
+        <button className="btn sign-in-button w-100" type="submit" disabled={loading}>{loading ? 'Signing in…' : 'Sign in'}</button>
       </form>
       <button
         className="account-reactivation-toggle"
@@ -220,7 +220,6 @@ export default function LoginPage() {
           )}
         </div>
       )}
-      <details className="demo-roles"><summary>Need attendee or exhibitor demo access?</summary><span>Attendee: attendee@eventsphere.com / Attendee@123</span><span>Exhibitor: exhibitor@eventsphere.com / Exhibitor@123</span></details>
       <p className="auth-switch">New to EventSphere? <Link to="/register" state={{ from: location.state?.from }}>Create an account</Link></p>
     </AuthLayout>
   );
