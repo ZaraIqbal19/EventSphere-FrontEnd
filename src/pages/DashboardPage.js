@@ -116,6 +116,8 @@ export default function DashboardPage() {
   const [module, setModule] = useState(getDashboardModule(location.pathname));
   const [toast, setToast] = useState('');
   const [notifications, setNotifications] = useState([]);
+  const [notificationsError, setNotificationsError] = useState('');
+  const [notificationAttempt, setNotificationAttempt] = useState(0);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [workspaceMessage, setWorkspaceMessage] = useState('');
   const [workspaceError, setWorkspaceError] = useState('');
@@ -125,11 +127,16 @@ export default function DashboardPage() {
   const [exhibitorStatusAttempt, setExhibitorStatusAttempt] = useState(0);
 
   useEffect(() => {
-    notificationApi.list().then(response => setNotifications(current => {
-      const currentIds = new Set(current.map(item => item.id));
-      return [...current, ...response.data.filter(item => !currentIds.has(item.id))];
-    })).catch(() => setNotifications([]));
-  }, []);
+    let active = true;
+    notificationApi.list().then(response => {
+      if (!active) return;
+      setNotifications(response.data);
+      setNotificationsError('');
+    }).catch(error => {
+      if (active) setNotificationsError(error.message || 'Notifications could not be loaded.');
+    });
+    return () => { active = false; };
+  }, [notificationAttempt]);
 
   useEffect(() => {
     if (user.role !== 'attendee') return undefined;
@@ -179,6 +186,16 @@ export default function DashboardPage() {
     setTimeout(() => setToast(''), 3000);
   };
 
+  const markNotificationRead = async id => {
+    try {
+      await notificationApi.patch(id, { unread: false });
+      setNotifications(items => items.map(item => item.id === id ? { ...item, unread: false } : item));
+      setNotificationsError('');
+    } catch (error) {
+      setNotificationsError(error.message || 'Notification could not be marked as read.');
+    }
+  };
+
   const retryExhibitorStatus = () => {
     setExhibitorStatusError('');
     setExhibitorStatusLoading(true);
@@ -204,7 +221,7 @@ export default function DashboardPage() {
             <ThemeToggle />
             {user.role === 'attendee' && <button className="header-exhibitor-cta" onClick={() => setUpgradeOpen(true)}><FiBriefcase /><span>Become an exhibitor</span></button>}
             <button className="icon-button" aria-label="Notifications" onClick={() => setNotificationsOpen(!notificationsOpen)}><FiBell />{unread > 0 && <span />}</button>
-            {notificationsOpen && <NotificationPopover notifications={notifications} close={() => setNotificationsOpen(false)} markRead={async id => { await notificationApi.patch(id, { unread: false }); setNotifications(items => items.map(item => item.id === id ? { ...item, unread: false } : item)); }} />}
+            {notificationsOpen && <NotificationPopover notifications={notifications} close={() => setNotificationsOpen(false)} markRead={markNotificationRead} />}
             <button className="logout-button" onClick={() => { logout(); navigate('/', { replace: true }); }}><FiLogOut /><span>Log out</span></button>
           </div>
         </header>
@@ -228,6 +245,7 @@ export default function DashboardPage() {
         )}
         {workspaceError && <p className="events-status events-error" role="alert">{workspaceError}</p>}
         {workspaceMessage && <p className="events-status" role="status">{workspaceMessage}</p>}
+        {notificationsError && <p className="events-status events-error" role="alert">{notificationsError} <button type="button" className="btn btn-outline-dark" onClick={() => setNotificationAttempt(attempt => attempt + 1)}>Retry</button></p>}
         <main className="dashboard-content">
           {module === 'overview' && <Overview role={user.role} user={user} />}
           {module === 'expos' && <Expos role={user.role} notify={notify} />}
@@ -241,7 +259,7 @@ export default function DashboardPage() {
           {module === 'analytics' && <Analytics />}
           {module === 'communications' && <Communication role={user.role} notify={notify} notifications={notifications} setNotifications={setNotifications} />}
           {module === 'profile' && <Profile user={user} updateUser={updateUser} notify={notify} />}
-          {module === 'feedback' && <Feedback notify={notify} />}
+          {module === 'feedback' && <Feedback role={user.role} notify={notify} />}
           {module === 'notifications' && <NotificationsPage notifications={notifications} setNotifications={setNotifications} />}
           {module === 'discover' && <Discover notify={notify} />}
           {module === 'directory' && <ExhibitorDirectory notify={notify} />}
@@ -545,14 +563,18 @@ function Expos({ role, notify }) {
 }
 
 function Exhibitors({notify}) {
-  const [items,setItems]=useState([]); const [loading,setLoading]=useState(true); const [query,setQuery]=useState(''); const [selected,setSelected]=useState(null);
-  const load=()=>exhibitorApi.getApplications().then(r=>setItems(r.data)).finally(()=>setLoading(false));
+  const [items,setItems]=useState([]); const [loading,setLoading]=useState(true); const [query,setQuery]=useState(''); const [statusFilter,setStatusFilter]=useState('All applications'); const [selected,setSelected]=useState(null); const [error,setError]=useState('');
+  const load=()=>{setLoading(true);setError('');return exhibitorApi.getApplications().then(r=>setItems(r.data)).catch(requestError=>setError(requestError.message||'Exhibitor applications could not be loaded.')).finally(()=>setLoading(false))};
   useEffect(()=>{load()},[]);
   const update=async(item,status)=>{
-    if(status==='Approved') await exhibitorApi.approveApplication(item.id);
-    else await exhibitorApi.patch(item.id,{status});
-    await load();
-    notify(`Application ${status.toLowerCase()}`);
+    try {
+      if(status==='Approved') await exhibitorApi.approveApplication(item.id);
+      else await exhibitorApi.rejectApplication(item.id);
+      await load();
+      notify(`Application ${status.toLowerCase()}`);
+    } catch(requestError) {
+      notify(requestError.message||`Application could not be ${status.toLowerCase()}.`);
+    }
   };
   const viewDetails=async item=>{
     try {
@@ -562,10 +584,11 @@ function Exhibitors({notify}) {
       notify(error?.message || 'Exhibitor details could not be loaded.');
     }
   };
-  const filtered=items.filter(x=>`${x.company} ${x.category}`.toLowerCase().includes(query.toLowerCase()));
+  const filtered=items.filter(x=>(statusFilter==='All applications'||x.status===statusFilter)&&`${x.company} ${x.category}`.toLowerCase().includes(query.toLowerCase()));
   return <>
     <PageHeading eyebrow="Partner directory" title="Exhibitor management" />
-    {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search exhibitors"/></div><select><option>All applications</option><option>Approved</option><option>Pending</option></select></div><div className="exhibitor-cards">{filtered.map(x=><article key={x.id}><div className="company-logo">{x.company.slice(0,2).toUpperCase()}</div><div className="company-copy"><h3>{x.company}</h3><p>{x.category} · {x.contact}</p><small>{x.email}</small></div><span className={`status ${x.status.toLowerCase()}`}>{x.status}</span><div className="row-actions">{x.status==='Pending'&&<><button className="approve" title="Approve" onClick={()=>update(x,'Approved')}><FiCheck/></button><button title="Reject" onClick={()=>update(x,'Rejected')}><FiX/></button></>}<button title="View details" onClick={()=>viewDetails(x)}><FiChevronDown/></button></div></article>)}</div></div>}
+    {error&&<p className="events-status events-error" role="alert">{error}<button type="button" className="btn btn-outline-dark" onClick={load}>Retry</button></p>}
+    {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search exhibitors"/></div><select aria-label="Filter exhibitor applications" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>All applications</option><option>Pending</option><option>Approved</option><option>Rejected</option></select></div><div className="exhibitor-cards">{filtered.map(x=><article key={x.id}><div className="company-logo">{x.company.slice(0,2).toUpperCase()}</div><div className="company-copy"><h3>{x.company}</h3><p>{x.category} · {x.contact}</p><small>{x.email}</small></div><span className={`status ${x.status.toLowerCase()}`}>{x.status}</span><div className="row-actions">{x.status==='Pending'&&<><button className="approve" title="Approve" onClick={()=>update(x,'Approved')}><FiCheck/></button><button title="Reject" onClick={()=>update(x,'Rejected')}><FiX/></button></>}<button title="View details" onClick={()=>viewDetails(x)}><FiChevronDown/></button></div></article>)}</div></div>}
     {selected&&<div className="dialog-backdrop" onMouseDown={()=>setSelected(null)}><section className="form-dialog compact" role="dialog" aria-modal="true" aria-labelledby="exhibitor-details-title" onMouseDown={event=>event.stopPropagation()}><div className="dialog-title"><h3 id="exhibitor-details-title">{selected.company}</h3><button type="button" aria-label="Close exhibitor details" onClick={()=>setSelected(null)}>×</button></div><dl className="registration-facts"><div><dt>Contact</dt><dd>{selected.contact || 'Not recorded'}</dd></div><div><dt>Email</dt><dd>{selected.email || 'Not recorded'}</dd></div><div><dt>Category</dt><dd>{selected.category || 'General'}</dd></div><div><dt>Products</dt><dd>{selected.products || 'Not listed'}</dd></div><div><dt>Status</dt><dd>{selected.status || 'Unknown'}</dd></div><div><dt>Booth</dt><dd>{selected.booth || 'Not assigned'}</dd></div></dl><div className="dialog-actions"><button type="button" className="btn btn-dark" onClick={()=>setSelected(null)}>Close</button></div></section></div>}
   </>;
 }
@@ -677,6 +700,8 @@ function AttendeeSchedule({ notify }) {
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [expoError, setExpoError] = useState('');
   const [sessionsError, setSessionsError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [busySessionId, setBusySessionId] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -726,23 +751,43 @@ function AttendeeSchedule({ notify }) {
   const dates = [...new Set(items.map(item => item.date).filter(Boolean))];
   const activeDate = selectedDate && dates.includes(selectedDate) ? selectedDate : dates[0] || '';
   const visibleItems = items.filter(item => !activeDate || item.date === activeDate);
-  const toggleBookmark = item => {
-    let bookmarks = [];
+  const toggleBookmark = async item => {
+    setBusySessionId(item.id);
+    setActionError('');
     try {
-      bookmarks = JSON.parse(localStorage.getItem('eventsphere_session_bookmarks') || '[]');
-    } catch {
-      bookmarks = [];
+      if (item.bookmarked) await scheduleApi.removeBookmark(item.id);
+      else await scheduleApi.bookmark(item.id);
+      setItems(current => current.map(session => session.id === item.id
+        ? { ...session, bookmarked: !item.bookmarked }
+        : session));
+      notify(item.bookmarked ? 'Session bookmark removed' : 'Session bookmarked');
+    } catch (error) {
+      setActionError(error.message || 'The session bookmark could not be updated.');
+    } finally {
+      setBusySessionId('');
     }
-    const exists = bookmarks.some(bookmark => bookmark.id === item.id);
-    const next = exists ? bookmarks.filter(bookmark => bookmark.id !== item.id) : [...bookmarks, item];
-    localStorage.setItem('eventsphere_session_bookmarks', JSON.stringify(next));
-    notify(exists ? 'Session bookmark removed' : 'Session bookmarked');
+  };
+  const register = async item => {
+    setBusySessionId(item.id);
+    setActionError('');
+    try {
+      const { data } = await scheduleApi.register(item.id);
+      setItems(current => current.map(session => session.id === item.id
+        ? { ...session, registered: true }
+        : session));
+      notify(data?.Warning || data?.Message || 'Registered for the session.');
+    } catch (error) {
+      setActionError(error.message || 'You could not be registered for this session.');
+    } finally {
+      setBusySessionId('');
+    }
   };
 
   return (
     <>
       <PageHeading eyebrow="Agenda" title="Event schedule" />
       {expoError && <p role="alert">{expoError}</p>}
+      {actionError && <p className="events-status events-error" role="alert">{actionError}</p>}
       {!expoError && (
         <div className="schedule-toolbar panel">
           <label>
@@ -784,8 +829,11 @@ function AttendeeSchedule({ notify }) {
                     <article key={item.id}>
                       <time>{item.time}<small>{item.endTime}</small></time>
                       <span className={`timeline-dot ${item.type.toLowerCase()}`} />
-                      <div><span className="session-type">{item.type}</span><h3>{item.title}</h3><p>{item.location} · {item.speaker}</p></div>
-                      <button className="btn btn-outline-dark" type="button" onClick={() => toggleBookmark(item)}><FiBookmark /> Save</button>
+                      <div><span className="session-type">{item.type}</span><h3>{item.title}</h3><p>{item.location} · {item.speaker}</p>{item.seatsLeft != null && <small>{item.seatsLeft} seats left</small>}</div>
+                      <div className="session-actions">
+                        <button className="btn btn-outline-dark" type="button" disabled={busySessionId===item.id} onClick={() => toggleBookmark(item)}><FiBookmark /> {item.bookmarked?'Saved':'Save'}</button>
+                        <button className="btn btn-dark" type="button" disabled={item.registered||busySessionId===item.id} onClick={() => register(item)}>{item.registered?'Registered':'Register'}</button>
+                      </div>
                     </article>
                   ))}
                 </div>
@@ -976,8 +1024,9 @@ function Profile({user,updateUser,notify}) {
 }
 
 function ExhibitorProfile({user,updateUser,notify}) {
-  const [form,setForm]=useState({company:user.companyName||user.company||'',contact:user.name||'',email:user.email||'',description:user.description||'',products:user.products||''});
-  const [logo,setLogo]=useState(user.logo||'');
+  const [form,setForm]=useState({companyName:user.companyName||user.company||'',category:user.category||'',website:user.website||'',contactEmail:user.contactEmail||user.email||'',contactPhone:user.contactPhone||'',address:user.address||'',description:user.description||''});
+  const [logo,setLogo]=useState(user.logo?.url||user.logo||'');
+  const [companyProfileExists,setCompanyProfileExists]=useState(false);
   const [logoError,setLogoError]=useState('');
   const [readingLogo,setReadingLogo]=useState(false);
   const [savingProfile,setSavingProfile]=useState(false);
@@ -988,45 +1037,58 @@ function ExhibitorProfile({user,updateUser,notify}) {
   const companyDetailsLoaded=useRef(false);
   useEffect(() => {
     if (companyDetailsLoaded.current) {
-      setForm(current => ({...current,email:user.email||current.email}));
+      setForm(current => ({...current,contactEmail:user.contactEmail||user.email||current.contactEmail}));
       return;
     }
     setForm({
-      company: user.companyName || user.company || '',
-      contact: user.name || '',
-      email: user.email || '',
-      description: user.description || '',
-      products: user.products || ''
+      companyName: user.companyName || user.company || '',
+      category: user.category || '',
+      website: user.website || '',
+      contactEmail: user.contactEmail || user.email || '',
+      contactPhone: user.contactPhone || '',
+      address: user.address || '',
+      description: user.description || ''
     });
-    setLogo(user.logo || '');
-  }, [user.companyName, user.company, user.name, user.email, user.description, user.products, user.logo]);
+    setLogo(user.logo?.url || user.logo || '');
+  }, [user.companyName, user.company, user.name, user.email, user.contactEmail, user.contactPhone, user.category, user.website, user.address, user.description, user.logo]);
   useEffect(() => {
     let active = true;
     exhibitorApi.getCompanyDetails()
       .then(({data}) => {
-        const details = data?.CompanyDetails || data?.companyDetails || data?.data || data;
+        const details = data?.Profile || data?.profile || data?.data || data;
         if (!details || typeof details !== 'object' || Array.isArray(details)) {
           throw new Error('Company details response did not contain a company profile.');
         }
         if (!active) return;
         companyDetailsLoaded.current = true;
+        setCompanyProfileExists(true);
         setForm(current => ({
-          company: details.companyName || details.CompanyName || details.company || current.company,
-          contact: details.contactPerson || details.ContactPerson || details.name || current.contact,
-          email: details.email || details.Email || current.email,
-          description: details.description || details.Description || current.description,
-          products: details.products || details.Products || current.products
+          companyName: details.companyName || current.companyName,
+          category: details.category || current.category,
+          website: details.website || current.website,
+          contactEmail: details.contactEmail || current.contactEmail,
+          contactPhone: details.contactPhone || current.contactPhone,
+          address: details.address || current.address,
+          description: details.description || current.description
         }));
+        setLogo(details.logo?.url || '');
       })
       .catch(error => {
-        if (active) setCompanyDetailsError(error?.message || 'Company details could not be loaded.');
+        if (!active) return;
+        if (error?.status === 404) {
+          companyDetailsLoaded.current = true;
+          setCompanyProfileExists(false);
+          setCompanyDetailsError('');
+          return;
+        }
+        setCompanyDetailsError(error?.message || 'Company details could not be loaded.');
       });
     return () => {
       active = false;
     };
   }, []);
-  const initials=form.company.trim().slice(0,2).toUpperCase()||'CO';
-  const uploadLogo=event=>{
+  const initials=form.companyName.trim().slice(0,2).toUpperCase()||'CO';
+  const uploadLogo=async event=>{
     const file=event.target.files?.[0];
     event.target.value='';
     if(!file)return;
@@ -1040,26 +1102,28 @@ function ExhibitorProfile({user,updateUser,notify}) {
     }
     setLogoError('');
     setReadingLogo(true);
-    const reader=new FileReader();
-    reader.onload=()=>{
-      if(typeof reader.result!=='string'){
-        setLogoError('The selected image could not be read. Please choose another file.');
-      }else{
-        setLogo(reader.result);
-        updateUser({logo:reader.result});
-        notify('Company logo uploaded and saved');
-      }
-      setReadingLogo(false);
-    };
-    reader.onerror=()=>{
-      setLogoError('The selected image could not be read. Please choose another file.');
-      setReadingLogo(false);
-    };
     try{
-      reader.readAsDataURL(file);
+      const {data}=await exhibitorApi.uploadCompanyLogo(file);
+      const imageUrl=data?.Logo?.url||data?.Logo?.Url||data?.logo?.url;
+      if(!imageUrl)throw new Error('The logo upload response did not include an image URL.');
+      setLogo(imageUrl);
+      updateUser({logo:{url:imageUrl}});
+      notify('Company logo uploaded');
     }catch(error){
-      setLogoError(error.message||'The selected image could not be read. Please choose another file.');
+      setLogoError(error.message||'Company logo could not be uploaded.');
+    }finally{
       setReadingLogo(false);
+    }
+  };
+  const removeLogo=async()=>{
+    setLogoError('');
+    try{
+      await exhibitorApi.deleteCompanyLogo();
+      setLogo('');
+      updateUser({logo:null});
+      notify('Company logo removed');
+    }catch(error){
+      setLogoError(error.message||'Company logo could not be removed.');
     }
   };
   const save=async e=>{
@@ -1067,18 +1131,30 @@ function ExhibitorProfile({user,updateUser,notify}) {
     setProfileError('');
     setSavingProfile(true);
     try{
-      await exhibitorApi.updateCompanyDetails({
-        company:form.company.trim(),
-        name:form.contact.trim(),
+      const payload={
+        companyName:form.companyName.trim(),
         description:form.description.trim(),
-        products:form.products.trim()
-      });
+        category:form.category.trim(),
+        website:form.website.trim(),
+        contactEmail:form.contactEmail.trim(),
+        contactPhone:form.contactPhone.trim(),
+        address:form.address.trim()
+      };
+      if(companyProfileExists)await exhibitorApi.updateCompanyDetails(payload);
+      else {
+        const {companyName,...newProfile}=payload;
+        await exhibitorApi.addCompanyDetails(newProfile);
+      }
+      setCompanyProfileExists(true);
       updateUser({
-        company:form.company.trim(),
-        companyName:form.company.trim(),
-        name:form.contact.trim(),
+        company:form.companyName.trim(),
+        companyName:form.companyName.trim(),
+        category:form.category.trim(),
         description:form.description.trim(),
-        products:form.products.trim()
+        website:form.website.trim(),
+        contactEmail:form.contactEmail.trim(),
+        contactPhone:form.contactPhone.trim(),
+        address:form.address.trim()
       });
       notify('Company profile updated');
     }catch(error){
@@ -1091,23 +1167,28 @@ function ExhibitorProfile({user,updateUser,notify}) {
     <PageHeading eyebrow="Exhibitor account" title="Company profile" />
     <form className="profile-layout" onSubmit={save}>
       <aside className="profile-card panel">
-        <div className="profile-logo">{logo?<img src={logo} alt={`Logo for ${form.company}`}/>:initials}</div>
-        <h3>{form.company}</h3>
-        <p>Technology · Dubai</p>
+        <div className="profile-logo">{logo?<img src={logo} alt={`Logo for ${form.companyName}`}/>:initials}</div>
+        <h3>{form.companyName}</h3>
+        <p>{form.category||'Company profile'}</p>
         <input ref={logoInput} className="logo-file-input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Company logo image" onChange={uploadLogo}/>
-        <button type="button" className="btn btn-outline-dark w-100" disabled={readingLogo} onClick={()=>logoInput.current?.click()}><FiUpload/>{readingLogo?' Uploading…':' Upload logo'}</button>
+        <button type="button" className="btn btn-outline-dark w-100" disabled={readingLogo||!companyProfileExists} onClick={()=>logoInput.current?.click()}><FiUpload/>{readingLogo?' Uploading…':' Upload logo'}</button>
+        {logo&&<button type="button" className="btn btn-outline-dark w-100" disabled={!companyProfileExists} onClick={removeLogo}>Remove logo</button>}
         {logoError&&<p className="logo-upload-error" role="alert">{logoError}</p>}
       </aside>
       <section className="panel profile-form">
         <h3>Business information</h3>
         <div className="form-grid">
-          <label>Company name<input value={form.company} onChange={e=>setForm({...form,company:e.target.value})}/></label>
-          <label>Contact person<input value={form.contact} onChange={e=>setForm({...form,contact:e.target.value})}/></label>
-          <label>Email address<input type="email" value={form.email || ''} readOnly/></label>
+          <label>Company name<input required minLength={2} maxLength={100} value={form.companyName} onChange={e=>setForm({...form,companyName:e.target.value})}/></label>
+          <label>Category<input required minLength={2} maxLength={60} value={form.category} onChange={e=>setForm({...form,category:e.target.value})}/></label>
+          <label>Contact email<input type="email" required value={form.contactEmail} onChange={e=>setForm({...form,contactEmail:e.target.value})}/></label>
+          <label>Contact phone<input required value={form.contactPhone} onChange={e=>setForm({...form,contactPhone:e.target.value})}/></label>
+          <label>Website<input type="url" value={form.website} onChange={e=>setForm({...form,website:e.target.value})} placeholder="https://example.com"/></label>
+          <label>Address<input required minLength={2} maxLength={200} value={form.address} onChange={e=>setForm({...form,address:e.target.value})}/></label>
+          <label>Account email<input type="email" value={user.email||''} readOnly/></label>
           <div className="full"><button type="button" className="btn btn-outline-dark" onClick={()=>setChangeEmailOpen(true)}>Change Email</button></div>
-          <label>Products and services<input value={form.products} onChange={e=>setForm({...form,products:e.target.value})}/></label>
-          <label className="full">Company description<textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
+          <label className="full">Company description<textarea required minLength={10} maxLength={2000} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
         </div>
+        {!companyProfileExists&&!companyDetailsError&&<p role="status">Complete your company details to create a profile before uploading a logo.</p>}
         {companyDetailsError&&<p role="alert">Company details could not be loaded: {companyDetailsError}</p>}
         {profileError&&<p role="alert">{profileError}</p>}
         <div className="dialog-actions">
@@ -1115,8 +1196,131 @@ function ExhibitorProfile({user,updateUser,notify}) {
         </div>
       </section>
     </form>
+    <ExhibitorCatalog notify={notify} />
     {changeEmailOpen&&<ChangeEmailDialog currentEmail={user.email||''} onClose={()=>setChangeEmailOpen(false)}/>}
     <AccountActions />
+  </>;
+}
+
+function ExhibitorCatalog({notify}) {
+  const [products,setProducts]=useState([]);
+  const [staff,setStaff]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const [productForm,setProductForm]=useState({name:'',type:'product',description:'',category:'',price:''});
+  const [staffForm,setStaffForm]=useState({name:'',position:'',email:'',phone:''});
+  const [editingProduct,setEditingProduct]=useState('');
+  const [editingStaff,setEditingStaff]=useState('');
+  const [removal,setRemoval]=useState(null);
+  const [saving,setSaving]=useState(false);
+
+  const load=useCallback(()=>{
+    setLoading(true);setError('');
+    return Promise.all([exhibitorApi.getProducts(),exhibitorApi.getStaff()])
+      .then(([productResponse,staffResponse])=>{setProducts(productResponse.data);setStaff(staffResponse.data)})
+      .catch(requestError=>setError(requestError.message||'Products and staff could not be loaded.'))
+      .finally(()=>setLoading(false));
+  },[]);
+  useEffect(()=>{load()},[load]);
+
+  const saveProduct=async event=>{
+    event.preventDefault();setSaving(true);setError('');
+    const payload={
+      name:productForm.name.trim(),
+      type:productForm.type,
+      ...(productForm.description.trim()&&{description:productForm.description.trim()}),
+      ...(productForm.category.trim()&&{category:productForm.category.trim()}),
+      price:productForm.price===''?null:Number(productForm.price)
+    };
+    try {
+      if(editingProduct)await exhibitorApi.updateProduct(editingProduct,payload);
+      else await exhibitorApi.addProduct(payload);
+      setProductForm({name:'',type:'product',description:'',category:'',price:''});setEditingProduct('');
+      await load();notify(editingProduct?'Product updated':'Product added');
+    } catch(requestError) {
+      setError(requestError.message||'The product could not be saved.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveStaff=async event=>{
+    event.preventDefault();setSaving(true);setError('');
+    const payload={
+      name:staffForm.name.trim(),
+      ...(staffForm.position.trim()&&{position:staffForm.position.trim()}),
+      ...(staffForm.email.trim()&&{email:staffForm.email.trim()}),
+      ...(staffForm.phone.trim()&&{phone:staffForm.phone.trim()})
+    };
+    try {
+      if(editingStaff)await exhibitorApi.updateStaff(editingStaff,payload);
+      else await exhibitorApi.addStaff(payload);
+      setStaffForm({name:'',position:'',email:'',phone:''});setEditingStaff('');
+      await load();notify(editingStaff?'Staff member updated':'Staff member added');
+    } catch(requestError) {
+      setError(requestError.message||'The staff member could not be saved.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const confirmRemoval=async()=>{
+    if(!removal)return;
+    setSaving(true);setError('');
+    try {
+      if(removal.type==='product')await exhibitorApi.deleteProduct(removal.id);
+      else await exhibitorApi.deleteStaff(removal.id);
+      setRemoval(null);await load();notify(removal.type==='product'?'Product deleted':'Staff member removed');
+    } catch(requestError) {
+      setError(requestError.message||'The item could not be removed.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const editProduct=product=>{
+    setEditingProduct(product.id);
+    setProductForm({
+      name:product.name||'',
+      type:product.type||'product',
+      description:product.description||'',
+      category:product.category||'',
+      price:product.price==null?'':String(product.price)
+    });
+  };
+  const editStaff=member=>{
+    setEditingStaff(member.id);
+    setStaffForm({name:member.name||'',position:member.position||'',email:member.email||'',phone:member.phone||''});
+  };
+
+  return <>
+    <div className="page-heading"><div><span className="eyebrow">Exhibitor tools</span><h2>Products & booth staff</h2></div></div>
+    {error&&<p className="events-status events-error" role="alert">{error}<button type="button" className="btn btn-outline-dark" onClick={load}>Retry</button></p>}
+    {loading?<LoadingRows/>:<div className="feedback-layout">
+      <section className="panel feedback-form">
+        <h3>Products and services</h3>
+        <form onSubmit={saveProduct}>
+          <label>Name<input required minLength={2} maxLength={100} value={productForm.name} onChange={event=>setProductForm({...productForm,name:event.target.value})}/></label>
+          <label>Type<select value={productForm.type} onChange={event=>setProductForm({...productForm,type:event.target.value})}><option value="product">Product</option><option value="service">Service</option></select></label>
+          <label>Category<input maxLength={60} value={productForm.category} onChange={event=>setProductForm({...productForm,category:event.target.value})}/></label>
+          <label>Price<input type="number" min="0" max="1000000000" step="0.01" value={productForm.price} onChange={event=>setProductForm({...productForm,price:event.target.value})}/></label>
+          <label>Description<textarea maxLength={1000} value={productForm.description} onChange={event=>setProductForm({...productForm,description:event.target.value})}/></label>
+          <button className="btn btn-dark" disabled={saving}>{editingProduct?'Update item':'Add item'}</button>
+          {editingProduct&&<button type="button" className="btn btn-light" onClick={()=>{setEditingProduct('');setProductForm({name:'',type:'product',description:'',category:'',price:''})}}>Cancel</button>}
+        </form>
+        <div className="feedback-history">{products.map(product=><article key={product.id}><div><b>{product.name}</b><p>{product.type}{product.category?` · ${product.category}`:''}{product.price!=null?` · ${Number(product.price).toLocaleString()}`:''}</p></div><div className="row-actions"><button type="button" aria-label={`Edit ${product.name}`} onClick={()=>editProduct(product)}><FiEdit2/></button><button type="button" aria-label={`Delete ${product.name}`} onClick={()=>setRemoval({type:'product',id:product.id,name:product.name})}><FiTrash2/></button></div></article>)}</div>
+      </section>
+      <section className="panel feedback-form">
+        <h3>Booth staff</h3>
+        <form onSubmit={saveStaff}>
+          <label>Name<input required minLength={2} maxLength={100} value={staffForm.name} onChange={event=>setStaffForm({...staffForm,name:event.target.value})}/></label>
+          <label>Position<input maxLength={100} value={staffForm.position} onChange={event=>setStaffForm({...staffForm,position:event.target.value})}/></label>
+          <label>Email<input type="email" value={staffForm.email} onChange={event=>setStaffForm({...staffForm,email:event.target.value})}/></label>
+          <label>Phone<input type="tel" value={staffForm.phone} onChange={event=>setStaffForm({...staffForm,phone:event.target.value})}/></label>
+          <button className="btn btn-dark" disabled={saving}>{editingStaff?'Update staff':'Add staff'}</button>
+          {editingStaff&&<button type="button" className="btn btn-light" onClick={()=>{setEditingStaff('');setStaffForm({name:'',position:'',email:'',phone:''})}}>Cancel</button>}
+        </form>
+        <div className="feedback-history">{staff.map(member=><article key={member.id}><div><b>{member.name}</b><p>{[member.position,member.email,member.phone].filter(Boolean).join(' · ')}</p></div><div className="row-actions"><button type="button" aria-label={`Edit ${member.name}`} onClick={()=>editStaff(member)}><FiEdit2/></button><button type="button" aria-label={`Remove ${member.name}`} onClick={()=>setRemoval({type:'staff',id:member.id,name:member.name})}><FiTrash2/></button></div></article>)}</div>
+      </section>
+    </div>}
+    <ConfirmDialog open={!!removal} title={removal?.type==='product'?'Delete item':'Remove staff member'} message={`Remove "${removal?.name}"?`} onCancel={()=>setRemoval(null)} onConfirm={confirmRemoval}/>
   </>;
 }
 
@@ -1144,8 +1348,7 @@ function AccountProfile({user,notify}) {
     setSavingProfile(true);
     try{
       await updateProfile({
-        name:form.name.trim(),
-        organization:form.organization.trim()
+        name:form.name.trim()
       });
       notify('Profile updated');
     }catch(error){
@@ -1173,7 +1376,7 @@ function AccountProfile({user,notify}) {
           <label>Full name<input required value={form.name} onChange={event=>setForm({...form,name:event.target.value})}/></label>
           <label>Email address<input type="email" required value={form.email} readOnly/></label>
           <div className="full"><button type="button" className="btn btn-outline-dark" onClick={()=>setChangeEmailOpen(true)}>Change Email</button></div>
-          <label className="full">Organization (optional)<input value={form.organization} onChange={event=>setForm({...form,organization:event.target.value})} placeholder="Your organization"/></label>
+          <label className="full">Organization (managed by EventSphere)<input value={form.organization} readOnly placeholder="Your organization"/></label>
         </div>
         {profileError&&<p role="alert">{profileError}</p>}
         <div className="dialog-actions">
@@ -1186,22 +1389,109 @@ function AccountProfile({user,notify}) {
   </>;
 }
 
-function Feedback({notify}) {
-  const [type,setType]=useState('Suggestion'); const [message,setMessage]=useState('');
+function Feedback({role,notify}) {
+  const [type,setType]=useState('Suggestion');
+  const [message,setMessage]=useState('');
+  const [rating,setRating]=useState(5);
+  const [expoId,setExpoId]=useState('');
+  const [expos,setExpos]=useState([]);
   const [history,setHistory]=useState([]);
-  useEffect(()=>{feedbackApi.list().then(response=>setHistory(response.data||[])).catch(()=>setHistory([]));},[]);
-  const submit=async e=>{e.preventDefault();if(!message.trim())return;const response=await feedbackApi.create({type,message,status:'Submitted',date:'Today'});const created=response.data?.data||response.data||{id:Date.now().toString(),type,message,status:'Submitted',date:'Today'};setHistory(items=>[created,...items]);setMessage('');notify('Feedback submitted')};
+  const [error,setError]=useState('');
+  const [loading,setLoading]=useState(true);
+  const [submitting,setSubmitting]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    const requests=[feedbackApi.list()];
+    if(role==='attendee') requests.push(expoApi.list());
+    Promise.all(requests)
+      .then(([feedbackResponse,expoResponse])=>{
+        if(!active)return;
+        setHistory(feedbackResponse.data);
+        if(expoResponse){
+          const completed=expoResponse.data.filter(expo=>String(expo.status).toLowerCase()==='completed');
+          setExpos(completed);
+          setExpoId(current=>current||completed[0]?.id||'');
+        }
+      })
+      .catch(requestError=>{if(active)setError(requestError.message||'Feedback data could not be loaded.')})
+      .finally(()=>{if(active)setLoading(false)});
+    return()=>{active=false};
+  },[role]);
+  const submit=async event=>{
+    event.preventDefault();
+    setSubmitting(true);setError('');
+    try {
+      const response=await feedbackApi.create({type,message,expoId,rating});
+      setHistory(items=>[{...response.data,date:new Date().toLocaleDateString()},...items]);
+      setMessage('');
+      notify(type==='Support'?'Message sent to EventSphere support':'Feedback submitted');
+    } catch(requestError) {
+      setError(requestError.message||'Your message could not be submitted.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
   return <>
     <PageHeading eyebrow="Support" title="Feedback & support" />
-    <div className="feedback-layout"><form className="panel feedback-form" onSubmit={submit}><h3>How can we help?</h3><div className="feedback-types">{['Suggestion','Issue','Support'].map(t=><button type="button" className={type===t?'active':''} key={t} onClick={()=>setType(t)}>{t}</button>)}</div><label>Tell us more<textarea required value={message} onChange={e=>setMessage(e.target.value)} placeholder="Share details..."/></label><button className="btn btn-dark">Submit feedback</button></form><section className="panel feedback-history"><h3>Feedback history</h3>{history.map(item=><article key={item.id}><div><b>{item.type}</b><p>{item.message}</p></div><span>{item.status}</span><small>{item.date}</small></article>)}</section></div>
+    {error&&<p className="events-status events-error" role="alert">{error}</p>}
+    {role==='exhibitor'&&<p className="events-status" role="status">Feedback submission is not available for exhibitor accounts in the deployed API.</p>}
+    <div className="feedback-layout">
+      {role==='attendee'&&<form className="panel feedback-form" onSubmit={submit}>
+        <h3>How can we help?</h3>
+        <div className="feedback-types">{['Suggestion','Issue','Support'].map(value=><button type="button" className={type===value?'active':''} key={value} onClick={()=>setType(value)}>{value}</button>)}</div>
+        {type!=='Support'&&<>
+          <label>Completed expo<select required value={expoId} onChange={event=>setExpoId(event.target.value)} disabled={expos.length===0}><option value="">Select an expo</option>{expos.map(expo=><option key={expo.id} value={expo.id}>{expo.title}</option>)}</select></label>
+          <label>Rating<select value={rating} onChange={event=>setRating(Number(event.target.value))}><option value={5}>5 — Excellent</option><option value={4}>4 — Good</option><option value={3}>3 — Average</option><option value={2}>2 — Poor</option><option value={1}>1 — Very poor</option></select></label>
+        </>}
+        <label>Tell us more<textarea required maxLength={type==='Support'?5000:1000} value={message} onChange={event=>setMessage(event.target.value)} placeholder={type==='Support'?'Describe what you need help with…':'Share your experience…'}/></label>
+        <button className="btn btn-dark" disabled={submitting||loading||(type!=='Support'&&!expos.length)}>{submitting?'Sending…':type==='Support'?'Send support message':'Submit feedback'}</button>
+      </form>}
+      <section className="panel feedback-history">
+        <h3>{role==='organizer'?'Feedback received':role==='attendee'?'Recent submissions':'Feedback'}</h3>
+        {loading?<p role="status">Loading feedback…</p>:history.length?history.map(item=><article key={item.id}><div><b>{item.type}</b><p>{item.message}</p>{item.rating!=null&&<small>Rating: {item.rating}/5</small>}</div><span>{item.status}</span><small>{item.date}</small></article>):<p className="empty-table">{role==='organizer'?'No feedback has been submitted yet.':role==='attendee'?'You have not submitted any feedback or support messages in this session.':'No feedback is available for this account.'}</p>}
+      </section>
+    </div>
   </>;
 }
 
 function NotificationsPage({notifications,setNotifications}) {
-  const markAll=async()=>{await Promise.all(notifications.map(n=>notificationApi.patch(n.id,{unread:false})));setNotifications(items=>items.map(item=>({...item,unread:false})))};
+  const [error,setError]=useState('');
+  const [busyId,setBusyId]=useState('');
+  const markAll=async()=>{
+    setError('');
+    try {
+      await notificationApi.markAllRead();
+      setNotifications(items=>items.map(item=>({...item,unread:false})));
+    } catch (requestError) {
+      setError(requestError.message || 'Notifications could not be marked as read.');
+    }
+  };
+  const markRead=async id=>{
+    setBusyId(id);setError('');
+    try {
+      await notificationApi.patch(id,{unread:false});
+      setNotifications(items=>items.map(item=>item.id===id?{...item,unread:false}:item));
+    } catch (requestError) {
+      setError(requestError.message || 'Notification could not be marked as read.');
+    } finally {
+      setBusyId('');
+    }
+  };
+  const remove=async id=>{
+    setBusyId(id);setError('');
+    try {
+      await notificationApi.remove(id);
+      setNotifications(items=>items.filter(item=>item.id!==id));
+    } catch (requestError) {
+      setError(requestError.message || 'Notification could not be deleted.');
+    } finally {
+      setBusyId('');
+    }
+  };
   return <>
-    <PageHeading eyebrow="Updates" title="Notifications" action={<button className="btn btn-outline-dark" onClick={markAll}>Mark all as read</button>} />
-    <section className="notifications-page panel">{notifications.map(item=><article className={item.unread?'unread':''} key={item.id}><span className="notification-icon"><FiBell/></span><div><b>{item.title}</b><p>{item.message}</p><small>{item.time}</small></div>{item.unread&&<button onClick={()=>notificationApi.patch(item.id,{unread:false}).then(()=>setNotifications(items=>items.map(i=>i.id===item.id?{...i,unread:false}:i)))}>Mark read</button>}</article>)}</section>
+    <PageHeading eyebrow="Updates" title="Notifications" action={<button className="btn btn-outline-dark" onClick={markAll} disabled={!notifications.some(item=>item.unread)}>Mark all as read</button>} />
+    {error&&<p className="form-error" role="alert">{error}</p>}
+    <section className="notifications-page panel">{notifications.length?notifications.map(item=><article className={item.unread?'unread':''} key={item.id}><span className="notification-icon"><FiBell/></span><div><b>{item.title}</b><p>{item.message}</p><small>{item.time}</small></div>{item.unread&&<button disabled={busyId===item.id} onClick={()=>markRead(item.id)}>Mark read</button>}<button type="button" aria-label={`Delete ${item.title} notification`} disabled={busyId===item.id} onClick={()=>remove(item.id)}><FiTrash2/></button></article>):<div className="empty-table">You have no notifications.</div>}</section>
   </>;
 }
 
@@ -1525,32 +1815,33 @@ function AttendeeExhibitorProfile({ exhibitorId, goBack }) {
 }
 
 function Bookmarks({notify}) {
-  const [bookmarks,setBookmarks]=useState(()=>{
+  const [bookmarks,setBookmarks]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const [busyId,setBusyId]=useState('');
+  const load=useCallback(()=>{
+    setLoading(true);setError('');
+    return scheduleApi.getBookmarks()
+      .then(response=>setBookmarks(response.data))
+      .catch(requestError=>setError(requestError.message||'Bookmarked sessions could not be loaded.'))
+      .finally(()=>setLoading(false));
+  },[]);
+  useEffect(()=>{load()},[load]);
+  const removeBookmark=async item=>{
+    setBusyId(item.id);setError('');
     try {
-      const stored=JSON.parse(localStorage.getItem('eventsphere_session_bookmarks')||'[]');
-      return Array.isArray(stored)?stored:[];
-    } catch {
-      return [];
+      await scheduleApi.removeBookmark(item.id);
+      setBookmarks(current=>current.filter(bookmark=>bookmark.id!==item.id));
+      notify('Bookmark removed');
+    } catch (requestError) {
+      setError(requestError.message||'The bookmark could not be removed.');
+    } finally {
+      setBusyId('');
     }
-  });
-  useEffect(()=>{scheduleApi.list().then(response=>{
-    const sessions=response.data||[];
-    setBookmarks(current=>{
-      if(current.length) return current;
-      const saved=sessions.filter(session=>session.title==='AI in Live Experiences');
-      return saved;
-    });
-  }).catch(()=>{});},[]);
-  const removeBookmark=item=>{
-    setBookmarks(current=>{
-      const next=current.filter(bookmark=>bookmark.id!==item.id);
-      localStorage.setItem('eventsphere_session_bookmarks',JSON.stringify(next));
-      return next;
-    });
-    notify('Bookmark removed');
   };
   return <>
     <PageHeading eyebrow="My agenda" title="Bookmarked sessions" />
-    {bookmarks.length?<div className="timeline panel">{bookmarks.map(item=><article key={item.id}><time>{item.time}</time><span className="timeline-dot workshop"/><div><span className="session-type">{item.type||'Session'}</span><h3>{item.title}</h3><p>{item.location} · {item.speaker}</p></div><button className="btn btn-outline-dark" onClick={()=>removeBookmark(item)}><FiBookmark/> Remove</button></article>)}</div>:<section className="empty-state panel"><FiBookmark/><h3>No bookmarked sessions</h3><p>Open the event schedule and save sessions to find them here.</p></section>}
+    {error&&<p className="events-status events-error" role="alert">{error}<button type="button" className="btn btn-outline-dark" onClick={load}>Retry</button></p>}
+    {loading?<p role="status">Loading bookmarks…</p>:bookmarks.length?<div className="timeline panel">{bookmarks.map(item=><article key={item.id}><time>{item.time}</time><span className="timeline-dot workshop"/><div><span className="session-type">{item.type||'Session'}</span><h3>{item.title}</h3><p>{item.location} · {item.speaker}</p></div><button className="btn btn-outline-dark" disabled={busyId===item.id} onClick={()=>removeBookmark(item)}><FiBookmark/> Remove</button></article>)}</div>:<section className="empty-state panel"><FiBookmark/><h3>No bookmarked sessions</h3><p>Open the event schedule and save sessions to find them here.</p></section>}
   </>;
 }

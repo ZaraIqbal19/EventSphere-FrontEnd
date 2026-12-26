@@ -319,13 +319,19 @@ test('refreshes the signed-in attendee profile from the profile API', async () =
 });
 
 test('updates the signed-in attendee profile through the profile API', async () => {
-  localStorage.setItem('eventsphere_token', 'attendee-session');
-  localStorage.setItem('eventsphere_user', JSON.stringify({
+  const user = {
     id: 'attendee-test',
     name: 'Alex Carter',
     email: 'alex@example.com',
     role: 'attendee'
-  }));
+  };
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify(user));
+  jest.spyOn(authApi, 'myProfile').mockResolvedValue({ data: { user } });
+  jest.spyOn(attendeeApi, 'getActivitySummary').mockResolvedValue({ data: {} });
+  const updateProfile = jest.spyOn(authApi, 'updateProfile').mockResolvedValue({
+    data: { message: 'Profile updated successfully' }
+  });
   window.history.replaceState({}, '', '/account/profile');
   render(<App />);
 
@@ -334,6 +340,7 @@ test('updates the signed-in attendee profile through the profile API', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
   expect(await screen.findByText('Your profile has been updated.')).toBeInTheDocument();
+  expect(updateProfile).toHaveBeenCalledWith({ name: 'Alex Updated' });
   expect(JSON.parse(localStorage.getItem('eventsphere_user')).name).toBe('Alex Updated');
 });
 
@@ -362,6 +369,97 @@ test('deactivates an account from profile settings after confirmation', async ()
   await waitFor(() => expect(localStorage.getItem('eventsphere_token')).toBeNull());
   expect(localStorage.getItem('eventsphere_refresh_token')).toBeNull();
   expect(window.location.pathname).toBe('/');
+});
+
+test('checks authenticated login status from account security settings', async () => {
+  const user = {
+    id: 'attendee-test',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  };
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify(user));
+  jest.spyOn(authApi, 'myProfile').mockResolvedValue({ data: { user } });
+  jest.spyOn(attendeeApi, 'getActivitySummary').mockResolvedValue({ data: {} });
+  const getAuthStatus = jest.spyOn(authApi, 'getAuthStatus').mockResolvedValue({
+    data: { authenticated: true, userId: user.id, role: user.role }
+  });
+  window.history.replaceState({}, '', '/account/profile');
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Check login status' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Authenticated as attendee.');
+  expect(getAuthStatus).toHaveBeenCalledTimes(1);
+});
+
+test('changes password from account security and signs out after success', async () => {
+  const user = {
+    id: 'attendee-test',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  };
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify(user));
+  jest.spyOn(authApi, 'myProfile').mockResolvedValue({ data: { user } });
+  jest.spyOn(attendeeApi, 'getActivitySummary').mockResolvedValue({ data: {} });
+  const changePassword = jest.spyOn(authApi, 'changePassword').mockResolvedValue({
+    data: { message: 'Password changed. Please login again.' }
+  });
+  const logout = jest.spyOn(authApi, 'logout').mockResolvedValue({ data: { message: 'Logged out' } });
+  window.history.replaceState({}, '', '/account/profile');
+  render(<App />);
+
+  fireEvent.change(await screen.findByLabelText('Current password'), { target: { value: 'Current!Password1' } });
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'Secure!Password123' } });
+  fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'Secure!Password12' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('The new passwords do not match.');
+  expect(changePassword).not.toHaveBeenCalled();
+
+  fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'Secure!Password123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Password changed. Please login again.');
+  expect(changePassword).toHaveBeenCalledWith({
+    currentPassword: 'Current!Password1',
+    newPassword: 'Secure!Password123'
+  });
+  expect(logout).toHaveBeenCalledWith('attendee-session');
+  expect(localStorage.getItem('eventsphere_token')).toBeNull();
+  expect(window.location.pathname).toBe('/login');
+});
+
+test('deletes an account only after password confirmation', async () => {
+  const user = {
+    id: 'attendee-test',
+    name: 'Alex Carter',
+    email: 'alex@example.com',
+    role: 'attendee'
+  };
+  localStorage.setItem('eventsphere_token', 'attendee-session');
+  localStorage.setItem('eventsphere_user', JSON.stringify(user));
+  jest.spyOn(authApi, 'myProfile').mockResolvedValue({ data: { user } });
+  jest.spyOn(attendeeApi, 'getActivitySummary').mockResolvedValue({ data: {} });
+  const deleteProfile = jest.spyOn(authApi, 'deleteProfile').mockResolvedValue({
+    data: { message: 'Account deleted' }
+  });
+  jest.spyOn(authApi, 'logout').mockResolvedValue({ data: { message: 'Logged out' } });
+  window.history.replaceState({}, '', '/account/profile');
+  render(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete account permanently' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Permanently delete your account?' });
+  fireEvent.change(within(dialog).getByLabelText('Current password'), { target: { value: 'Current!Password1' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Account deleted');
+  expect(deleteProfile).toHaveBeenCalledWith({ password: 'Current!Password1' });
+  expect(localStorage.getItem('eventsphere_token')).toBeNull();
+  expect(window.location.pathname).toBe('/login');
 });
 
 test('submits exhibitor application without promoting the attendee before approval', async () => {
