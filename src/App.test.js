@@ -1132,16 +1132,13 @@ test('logs an attendee out from all devices through the profile menu', async () 
   expect(localStorage.getItem('eventsphere_user')).toBeNull();
 });
 
-test('public registration only offers attendee accounts regardless of role query', async () => {
+test('public registration hides the account type selector regardless of role query', async () => {
   window.history.replaceState({}, '', '/register?role=exhibitor');
   render(<App />);
 
-  expect(await screen.findByText(/create an attendee account/i)).toBeInTheDocument();
-  expect(screen.getByRole('combobox', { name: 'Account type' })).toHaveValue('attendee');
-  expect(screen.getByRole('option', { name: 'Attendee' })).toBeInTheDocument();
-  expect(screen.getAllByRole('option')).toHaveLength(1);
-  expect(screen.queryByRole('option', { name: 'Organizer' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('option', { name: 'Admin' })).not.toBeInTheDocument();
+  expect(await screen.findByText(/discover experiences worth sharing/i)).toBeInTheDocument();
+  expect(screen.queryByLabelText('Account type')).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Company name')).not.toBeInTheDocument();
 });
 
@@ -1150,7 +1147,8 @@ test('submits an attendee registration to the backend even with an exhibitor rol
   const register = jest.spyOn(authApi, 'register').mockResolvedValue({ data: { success: true } });
   render(<App />);
 
-  expect(await screen.findByRole('combobox', { name: 'Account type' })).toHaveValue('attendee');
+  expect(await screen.findByLabelText('Full name')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Account type')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Taylor Morgan' } });
   fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'taylor@example.com' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Experiences123' } });

@@ -1870,10 +1870,103 @@ body {
 }
 
 .registration-role-intro {
-  margin-bottom: 2px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #e9e6f0;
+  border-radius: 12px;
   color: var(--muted);
+  background: #f8f6fb;
   font-size: .82rem;
+  line-height: 1.6;
+}
+
+.register-form-panel {
+  margin-top: 16px;
+  padding: 20px;
+  border: 1px solid #e8e5ef;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #fff, #fbfaff);
+  box-shadow: 0 14px 34px rgba(27, 28, 45, .08);
+}
+
+.registration-form {
+  gap: 14px;
+}
+
+.registration-form label:not(.check-label) {
+  gap: 7px;
+  color: var(--ink);
+  font-size: .8rem;
+  font-weight: 750;
+  letter-spacing: .01em;
+}
+
+.registration-form input:not([type="checkbox"]) {
+  min-height: 48px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: #fff;
+  font-size: .92rem;
+}
+
+.registration-form .password-field button {
+  top: 50%;
+  right: 9px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  transform: translateY(-50%);
+}
+
+.registration-form .password-field button:hover {
+  background: #f1eef6;
+}
+
+.registration-form .check-label {
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--muted);
+  font-size: .78rem;
   line-height: 1.5;
+}
+
+.registration-form .check-label input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 1px 0 0;
+  accent-color: #51436d;
+}
+
+.registration-submit.btn-dark {
+  min-height: 48px;
+  border-radius: 11px;
+  background: #51436d !important;
+  border-color: #51436d !important;
+  font-weight: 750;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+.registration-submit.btn-dark:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #382d4d !important;
+  border-color: #382d4d !important;
+}
+
+.register-form-panel .auth-switch {
+  margin: 18px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid #eceaf0;
+  font-size: .84rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .register-form-panel {
+    padding: 16px;
+  }
 }
 
 .role-picker {
@@ -2393,6 +2486,40 @@ html[data-theme="dark"] .feedback-form label,
 html[data-theme="dark"] .profile-form label,
 html[data-theme="dark"] .upgrade-company-label {
   color: #e4e6f0;
+}
+
+html[data-theme="dark"] .register-form-panel {
+  border-color: var(--line);
+  background: linear-gradient(145deg, #151e32, #121a2c);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .2);
+}
+
+html[data-theme="dark"] .registration-role-intro {
+  border-color: var(--line);
+  color: var(--muted);
+  background: #10182a;
+}
+
+html[data-theme="dark"] .registration-form .password-field button:hover {
+  background: #232d43;
+}
+
+html[data-theme="dark"] .register-form-panel .auth-switch {
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .register-form-panel .auth-switch a {
+  color: #cbb8ef;
+}
+
+html[data-theme="dark"] .registration-submit.btn-dark {
+  background: #6c55a3 !important;
+  border-color: #6c55a3 !important;
+}
+
+html[data-theme="dark"] .registration-submit.btn-dark:hover:not(:disabled) {
+  background: #8068b4 !important;
+  border-color: #8068b4 !important;
 }
 
 html[data-theme="dark"] .table-toolbar select,

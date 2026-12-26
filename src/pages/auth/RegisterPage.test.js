@@ -18,14 +18,13 @@ const renderRegisterPage = () => render(
   </MemoryRouter>
 );
 
-test('only offers attendee registration regardless of the role query', () => {
+test('does not show an account type selector regardless of the role query', () => {
   useAuth.mockReturnValue({ register: jest.fn(), loading: false });
   renderRegisterPage();
 
-  expect(screen.getByRole('combobox', { name: 'Account type' })).toBeDisabled();
-  expect(screen.getAllByRole('option')).toHaveLength(1);
-  expect(screen.getByRole('option', { name: 'Attendee' })).toBeInTheDocument();
-  expect(screen.queryByRole('option', { name: 'Exhibitor' })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Account type')).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  expect(screen.getByText(/discover experiences worth sharing/i)).toBeInTheDocument();
 });
 
 test('registers an attendee through the auth API and continues to email verification', async () => {
