@@ -404,6 +404,7 @@ function Expos({ role, notify }) {
   const [saving,setSaving]=useState(false);
   const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',imageUrl:'',ticketPrice:1000,ticketCapacity:5000,standardTicketPrice:2000,standardTicketCapacity:2500,vipTicketPrice:5000,vipTicketCapacity:500,premiumTicketPrice:8000,premiumTicketCapacity:250};
   const [form,setForm]=useState(empty);
+  const [imageFile,setImageFile]=useState(null);
   const [imageError,setImageError]=useState('');
   const [imageFile,setImageFile]=useState(null);
   const [savedImageUrl,setSavedImageUrl]=useState('');
@@ -443,6 +444,7 @@ function Expos({ role, notify }) {
     if (!item) {
       setEditing(false);
       setForm(empty);
+      setImageFile(null);
       setImageError('');
       setImageFile(null);
       setSavedImageUrl('');
@@ -467,6 +469,7 @@ function Expos({ role, notify }) {
       return;
     }
     setEditing(selected);
+    setImageFile(null);
     setImageError('');
     setImageFile(null);
     const savedImage = selected.imageUrl || selected.imageURL || selected.coverImageUrl
