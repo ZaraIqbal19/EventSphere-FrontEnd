@@ -403,6 +403,7 @@ function Expos({ role, notify }) {
   const [saving,setSaving]=useState(false);
   const empty={title:'',date:'',endDate:'',startTime:'',location:'',theme:'',status:'Planning',description:'',imageUrl:'',ticketPrice:1000,ticketCapacity:5000,standardTicketPrice:2000,standardTicketCapacity:2500,vipTicketPrice:5000,vipTicketCapacity:500,premiumTicketPrice:8000,premiumTicketCapacity:250};
   const [form,setForm]=useState(empty);
+  const [imageFile,setImageFile]=useState(null);
   const [imageError,setImageError]=useState('');
   const today = toDateInputValue(new Date());
   const endDateMin = form.date && form.date > today ? form.date : today;
@@ -439,6 +440,7 @@ function Expos({ role, notify }) {
     if (!item) {
       setEditing(false);
       setForm(empty);
+      setImageFile(null);
       setImageError('');
       return;
     }
@@ -460,6 +462,7 @@ function Expos({ role, notify }) {
       return;
     }
     setEditing(selected);
+    setImageFile(null);
     setImageError('');
     const tickets=Array.isArray(selected.ticketTypes) ? getTicketTypes(selected) : [];
     const selectedStatus = String(selected.status || '').toLowerCase();
@@ -494,6 +497,7 @@ function Expos({ role, notify }) {
       return;
     }
     setImageError('');
+    setImageFile(file);
     const reader = new FileReader();
     reader.onload = () => setForm(current => ({ ...current, imageUrl: String(reader.result || '') }));
     reader.onerror = () => setImageError('The selected image could not be read.');
@@ -532,6 +536,7 @@ function Expos({ role, notify }) {
           const shouldPublish = form.status === 'Published' && !isPublishedStatus(editing.status);
           await expoApi.updateManaged(editing.id, {
             ...form,
+            imageFile,
             ...ticketSettings,
             attendees:editing.attendees||0,
             exhibitors:editing.exhibitors||0,
@@ -541,7 +546,7 @@ function Expos({ role, notify }) {
         } else await expoApi.update(editing.id, expoUpdates);
       }
       else if (isOrganizer(role)) {
-        const created = await expoApi.createManaged({...form,...ticketSettings,attendees:0,exhibitors:0});
+        const created = await expoApi.createManaged({...form,imageFile,...ticketSettings,attendees:0,exhibitors:0});
         if (form.status === 'Published') {
           let expoId = created.data?.id;
           if (!expoId) {

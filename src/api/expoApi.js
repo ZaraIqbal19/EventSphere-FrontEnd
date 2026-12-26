@@ -55,6 +55,7 @@ const toExpo = (expo, extra = {}) => {
       || source.UserId
     ),
     status: toUiStatus[String(rawStatus || '').toLowerCase()] || rawStatus || 'Planning',
+    imageUrl: source.imageUrl || source.imageURL || source.coverImageUrl || source.bannerUrl || source.image?.url || source.Image?.url || '',
     date: start.date,
     startTime: start.time,
     endDate: end.date,
@@ -131,7 +132,19 @@ const getManaged = async id => {
 };
 
 const createManaged = async form => {
-  const { data } = await authRequest('POST', `${BASE}/create-expos`, toBody(form));
+  const body = toBody(form);
+  if (form.imageFile) {
+    const multipart = new FormData();
+    Object.entries(body).forEach(([key, value]) => {
+      if (key === 'ticketTypes') multipart.append(key, JSON.stringify(value));
+      else if (value !== undefined) multipart.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+    });
+    multipart.append('image', form.imageFile);
+    const { data } = await authRequest('POST', `${BASE}/create-expos`, multipart);
+    const created = getExpoFromResponse(data);
+    return { data: toExpo(created) };
+  }
+  const { data } = await authRequest('POST', `${BASE}/create-expos`, body);
   const created = getExpoFromResponse(data);
   return { data: toExpo(created) };
 };
@@ -142,10 +155,22 @@ const putExpo = async (id, body) => {
   return { data: expo?.startDate || expo?.endDate ? toExpo(expo) : expo };
 };
 
-const updateManaged = (id, form) => putExpo(id, {
-  ...toBody(form),
-  ...(toApiStatus[form.status] && { status: toApiStatus[form.status] })
-});
+const updateManaged = (id, form) => {
+  const body = {
+    ...toBody(form),
+    ...(toApiStatus[form.status] && { status: toApiStatus[form.status] })
+  };
+  if (form.imageFile) {
+    const multipart = new FormData();
+    Object.entries(body).forEach(([key, value]) => {
+      if (key === 'ticketTypes') multipart.append(key, JSON.stringify(value));
+      else if (value !== undefined) multipart.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+    });
+    multipart.append('image', form.imageFile);
+    return putExpo(id, multipart);
+  }
+  return putExpo(id, body);
+};
 
 const archiveManaged = async id => {
   const { data } = await authRequest('DELETE', `${BASE}/delete-expo/${id}`);
