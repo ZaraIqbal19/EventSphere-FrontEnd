@@ -2647,10 +2647,12 @@ html[data-theme="dark"] .dialog-backdrop {
 
 .events-listing-heading h2 {
   margin: 0;
-  color: #172033;
-  font-family: Georgia, "Times New Roman", serif;
+  color: var(--ink);
+  font-family: "Segoe UI", Inter, system-ui, sans-serif;
   font-size: clamp(2rem, 4vw, 2.8rem);
-  letter-spacing: -.04em;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -.055em;
 }
 
 .events-count {
@@ -2726,9 +2728,17 @@ html[data-theme="dark"] .dialog-backdrop {
 }
 
 .events-page .event-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
   border-color: #e4e6ed;
   box-shadow: 0 8px 24px rgba(23, 32, 51, .04);
   transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.events-page .event-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
 }
 
 .events-page .event-card:hover {
@@ -2796,6 +2806,10 @@ html[data-theme="dark"] .dialog-backdrop {
 }
 
 .events-card-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
   padding: 22px;
 }
 
@@ -2803,16 +2817,41 @@ html[data-theme="dark"] .dialog-backdrop {
   display: flex;
   align-items: center;
   gap: 7px;
+  color: var(--muted);
+  font-size: .78rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .015em;
 }
 
-.events-card-body h3 {
-  min-height: 52px;
+.events-page .events-date svg,
+.events-page .event-body > p:not(.events-description) svg {
+  flex: 0 0 auto;
+  color: var(--green);
+}
+
+.events-page .events-card-body h3 {
+  min-height: 2.5em;
+  margin: 11px 0 12px;
+  color: var(--ink);
+  font-family: "Segoe UI", Inter, system-ui, sans-serif;
+  font-size: 1.28rem;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -.035em;
+}
+
+.events-page .event-body > p:not(.events-description) {
+  align-items: flex-start;
+  gap: 9px;
+  line-height: 1.5;
 }
 
 .events-page .events-description {
   min-height: 4.1em;
   display: -webkit-box;
   overflow: hidden;
+  margin-top: 0;
   font-size: .88rem;
   line-height: 1.55;
   -webkit-box-orient: vertical;
@@ -2826,16 +2865,35 @@ html[data-theme="dark"] .dialog-backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 16px;
+  gap: 10px;
+  margin-top: auto;
   padding: 12px 0 0;
   border-top: 1px solid #eceaf0;
-  color: #172033;
+  color: var(--green);
+  font-size: .9rem;
+  font-weight: 750;
+  letter-spacing: -.01em;
   text-align: left;
   text-decoration: none;
 }
 
 .events-page .events-card-body > a:hover {
   color: #51436d;
+}
+
+.events-page .events-card-body > a svg {
+  flex: 0 0 auto;
+  transition: transform .18s ease;
+}
+
+.events-page .events-card-body > a:hover svg {
+  transform: translateX(3px);
+}
+
+.events-page .events-card-body > a:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
 }
 
 .events-page .events-card-body > .event-booking-button:disabled {
@@ -2924,6 +2982,11 @@ html[data-theme="dark"] .events-page .events-card-body > a:hover {
   color: #d6c6ed;
 }
 
+html[data-theme="dark"] .events-page .events-date svg,
+html[data-theme="dark"] .events-page .event-body > p:not(.events-description) svg {
+  color: #d0b8f4;
+}
+
 @media (max-width: 1100px) {
   .events-page {
     max-width: calc(100% - 48px);
@@ -2982,7 +3045,7 @@ html[data-theme="dark"] .events-page .events-card-body > a:hover {
     grid-template-columns: 1fr;
   }
 
-  .events-card-body h3,
+  .events-page .events-card-body h3,
   .events-page .events-description {
     min-height: 0;
   }
