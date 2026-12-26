@@ -28,7 +28,11 @@ export const expos = [
   { id: 'e21', title: 'Wellness and Mindful Living Expo', date: '2027-09-22', endDate: '2027-09-24', location: 'International Convention Centre Sydney, Sydney', theme: 'Health & Wellness', status: 'Published', attendees: 2900, exhibitors: 110, description: 'Explore everyday wellbeing through movement sessions, expert talks and demonstrations from wellness providers.' },
   { id: 'e22', title: 'Global Gaming and Interactive Media Expo', date: '2027-10-05', endDate: '2027-10-07', location: 'Los Angeles Convention Center, Los Angeles', theme: 'Gaming & Entertainment', status: 'Published', attendees: 4100, exhibitors: 125, description: 'Game studios, creators and players meet for playable showcases, development sessions and interactive media demos.' },
   { id: 'e23', title: 'Cybersecurity Leadership Forum', date: '2027-10-19', endDate: '2027-10-20', location: 'ADNEC Centre Abu Dhabi, Abu Dhabi', theme: 'Technology & Innovation', status: 'Published', attendees: 1850, exhibitors: 62, description: 'Security leaders discuss cyber resilience, incident readiness and practical risk management for modern organizations.' }
-];
+].map(expo => ({
+  ...expo,
+  organizerId: 'u4',
+  organizerName: 'Olivia Martin'
+}));
 
 export const booths = [
   { id: 'b1', expoId: 'e1', name: 'A01', size: '3x3', status: 'Available', exhibitor: '' },

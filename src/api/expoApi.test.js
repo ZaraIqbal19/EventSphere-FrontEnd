@@ -201,6 +201,24 @@ test('loads attendee expo details from the expo-id endpoint', async () => {
   });
 });
 
+test('normalizes a nested organizer ID for local wallet settlement', async () => {
+  localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
+  jest.spyOn(global, 'fetch').mockResolvedValue(response({
+    Expo: {
+      ...expo,
+      organizer: { _id: { $oid: 'organizer-1' }, name: 'Event Organizer' },
+      status: 'published'
+    }
+  }));
+
+  const result = await expoApi.get('expo-1');
+
+  expect(result.data).toMatchObject({
+    organizerId: 'organizer-1',
+    organizer: { name: 'Event Organizer' }
+  });
+});
+
 test('registers an attendee for an expo through the authenticated registration endpoint', async () => {
   localStorage.setItem('eventsphere_user', JSON.stringify({ role: 'attendee' }));
   localStorage.setItem('eventsphere_token', 'attendee-token');

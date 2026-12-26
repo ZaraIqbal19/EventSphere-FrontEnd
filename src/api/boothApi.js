@@ -278,6 +278,12 @@ export const boothApi = {
   ),
   payDemoBooking: (bookingId, payment) => mockApi.request('pay', 'boothPayments', payment, bookingId),
   cancelDemoBooking: bookingId => mockApi.request('cancel', 'boothPayments', null, bookingId),
+  refundDemoBooking: (bookingId, walletTransactionId) => mockApi.request(
+    'refund',
+    'boothPayments',
+    { walletTransactionId },
+    bookingId
+  ),
   getDemoPaymentHistory: () => mockApi.request('get', 'boothPayments'),
   updateBooth: async (floorId, boothId, data) => {
     if (!isOrganizerSession()) return updateByBoothNumber(boothStore, boothId, { ...data, floorId });

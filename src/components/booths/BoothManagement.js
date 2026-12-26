@@ -5,9 +5,11 @@ import ConfirmDialog from '../common/ConfirmDialog';
 import { useBoothFloorPlan } from '../../context/BoothFloorContext';
 import { boothApi } from '../../api/boothApi';
 import { exhibitorApi } from '../../api/exhibitorApi';
-import { isDemoPaymentEnabled } from '../../api/serviceFactory';
 import { expos as mockExpos } from '../../mock-data/core';
 import { expoApi } from '../../api/expoApi';
+import { useAuth } from '../../context/AuthContext';
+import { WALLET_CHANGE_EVENT, walletLedger } from '../../api/walletLedger';
+import { WalletBill } from '../wallet/WalletPage';
 import { downloadDemoPaymentReceipt } from '../../utils/demoPaymentReceipt';
 import './boothManagement.css';
 import ExpoBoothManagement from './ExpoBoothManagement';
@@ -16,8 +18,9 @@ const boothStatuses = ['Available', 'Reserved', 'Booked', 'Unavailable'];
 
 const formatPrice = price => new Intl.NumberFormat('en-US', {
   style: 'currency',
-  currency: 'USD',
-  maximumFractionDigits: 0
+  currency: 'PKR',
+  currencyDisplay: 'code',
+  maximumFractionDigits: 2
 }).format(Number(price) || 0);
 
 const formatPkr = price => new Intl.NumberFormat('en-PK', {
@@ -80,6 +83,7 @@ function OrganizerBoothManagement({ notify }) {
 
 function BoothManagementContent({ role, notify, organizerTabs }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const {
     floors,
     booths,
@@ -99,16 +103,17 @@ function BoothManagementContent({ role, notify, organizerTabs }) {
   const canManageFloors = role === 'organizer';
   const isExhibitor = role === 'exhibitor';
   const [expos, setExpos] = useState(
-    role === 'organizer' && process.env.NODE_ENV !== 'test' ? [] : mockExpos
+    ['organizer', 'exhibitor'].includes(role) && process.env.NODE_ENV !== 'test' ? [] : mockExpos
   );
   const [exposLoading, setExposLoading] = useState(
-    role === 'organizer' && process.env.NODE_ENV !== 'test'
+    ['organizer', 'exhibitor'].includes(role) && process.env.NODE_ENV !== 'test'
   );
   useEffect(() => {
-    if (role !== 'organizer' || process.env.NODE_ENV === 'test') return;
+    if (!['organizer', 'exhibitor'].includes(role) || process.env.NODE_ENV === 'test') return;
     let active = true;
     setExposLoading(true);
-    expoApi.listManaged()
+    const request = role === 'organizer' ? expoApi.listManaged() : expoApi.list();
+    request
       .then(response => {
         if (!Array.isArray(response.data)) throw new Error('The expo response did not contain an expo list.');
         if (active) setExpos(response.data);
@@ -122,6 +127,26 @@ function BoothManagementContent({ role, notify, organizerTabs }) {
       .finally(() => { if (active) setExposLoading(false); });
     return () => { active = false; };
   }, [role]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!isExhibitor) return undefined;
+    const refreshWallet = () => {
+      try {
+        if (!user?.id) throw new Error('Your account ID is not available for wallet access.');
+        setWallet(walletLedger.snapshot(user));
+        setWalletError('');
+      } catch (loadError) {
+        setWallet(null);
+        setWalletError(loadError?.message || 'Your wallet could not be loaded.');
+      }
+    };
+    refreshWallet();
+    window.addEventListener(WALLET_CHANGE_EVENT, refreshWallet);
+    window.addEventListener('storage', refreshWallet);
+    return () => {
+      window.removeEventListener(WALLET_CHANGE_EVENT, refreshWallet);
+      window.removeEventListener('storage', refreshWallet);
+    };
+  }, [isExhibitor, user]);
   const [selectedFloorId, setSelectedFloorId] = useState(floors[0]?.id || '');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All statuses');
@@ -139,9 +164,10 @@ function BoothManagementContent({ role, notify, organizerTabs }) {
   const [allocationWorking, setAllocationWorking] = useState(false);
   const [applicationStatus, setApplicationStatus] = useState(isExhibitor ? 'Loading' : '');
   const [bookingPayment, setBookingPayment] = useState(null);
+  const [walletTransaction, setWalletTransaction] = useState(null);
+  const [wallet, setWallet] = useState(null);
+  const [walletError, setWalletError] = useState('');
   const [checkoutStep, setCheckoutStep] = useState('summary');
-  const [paymentMethod, setPaymentMethod] = useState('Credit Card (Demo)');
-  const [paymentOutcome, setPaymentOutcome] = useState('Successful');
   const [paymentWorking, setPaymentWorking] = useState(false);
   const [paymentError, setPaymentError] = useState('');
 
@@ -335,13 +361,32 @@ function BoothManagementContent({ role, notify, organizerTabs }) {
   };
 
   const proceedToDemoPayment = async () => {
-    if (!isExhibitor || !boothToReserve || !selectedFloor || applicationStatus !== 'Approved') return;
+    if (!isExhibitor || !boothToReserve || !selectedFloor || applicationStatus !== 'Approved' || paymentWorking) return;
     setPaymentWorking(true);
     setPaymentError('');
     try {
+      const amountCents = Math.round(Number(boothToReserve.price) * 100);
+      if (!Number.isFinite(amountCents) || amountCents < 0) {
+        throw new Error('This booth does not have a valid PKR price.');
+      }
+      if (amountCents > 0 && (!wallet || wallet.availableCents < amountCents)) {
+        throw new Error('Your wallet balance is too low for this booth.');
+      }
+      const selectedExpo = expos.find(expo => expo.id === selectedFloor.expoId);
+      const organizer = selectedExpo?.organizer;
+      const organizerId = selectedExpo?.organizerId
+        || selectedExpo?.ownerId
+        || selectedExpo?.createdBy?.id
+        || selectedExpo?.createdBy?._id
+        || organizer?.id
+        || organizer?._id;
+      if (amountCents > 0 && !organizerId) {
+        throw new Error('The expo response does not identify its organizer wallet, so the booth payment cannot be settled.');
+      }
       const response = await boothApi.beginDemoBooking(selectedFloor.id, boothToReserve.id);
       const result = response.data?.data || response.data;
       setBookingPayment(result.payment);
+      setWalletTransaction(null);
       updateBooth(result.booth.id, result.booth);
       setCheckoutStep('payment');
     } catch (error) {
@@ -355,19 +400,82 @@ function BoothManagementContent({ role, notify, organizerTabs }) {
     if (!bookingPayment || paymentWorking) return;
     setPaymentWorking(true);
     setPaymentError('');
+    let reservedTransaction = null;
+    let boothPaymentSucceeded = false;
     try {
+      const amountCents = Math.round(Number(bookingPayment.amount) * 100);
+      if (!Number.isFinite(amountCents) || amountCents < 0) {
+        throw new Error('The booth booking price is invalid.');
+      }
+      if (amountCents > 0) {
+        const expo = expos.find(item => item.id === bookingPayment.eventId);
+        const organizer = expo?.organizer;
+        const organizerId = expo?.organizerId
+          || expo?.ownerId
+          || expo?.createdBy?.id
+          || expo?.createdBy?._id
+          || organizer?.id
+          || organizer?._id;
+        if (!organizerId) {
+          throw new Error('The expo organizer wallet could not be identified.');
+        }
+        reservedTransaction = walletLedger.reserveTransfer({
+          reference: `booth:${bookingPayment.bookingId}`,
+          type: 'booth-purchase',
+          description: `${bookingPayment.eventName} booth ${bookingPayment.boothNumber}`,
+          debits: [{ account: user, amount: amountCents / 100 }],
+          credits: [{
+            account: {
+              id: String(organizerId),
+              name: expo.organizerName || organizer?.name || expo.createdBy?.name || 'Expo organizer',
+              role: 'organizer',
+              walletBalance: expo.organizerWalletBalance ?? organizer?.walletBalance ?? expo.createdBy?.walletBalance
+            },
+            amount: amountCents / 100
+          }],
+          metadata: {
+            eventId: bookingPayment.eventId,
+            eventName: bookingPayment.eventName,
+            boothId: bookingPayment.boothId,
+            boothNumber: bookingPayment.boothNumber,
+            floorName: bookingPayment.floorName,
+            organizerId: String(organizerId),
+            organizerName: expo.organizerName || organizer?.name || 'Expo organizer'
+          }
+        });
+        setWalletTransaction(reservedTransaction);
+      }
       const response = await boothApi.payDemoBooking(bookingPayment.bookingId, {
-        paymentMethod,
-        outcome: paymentOutcome
+        paymentMethod: 'EventSphere Wallet (Demo)',
+        outcome: 'Successful',
+        walletTransactionId: reservedTransaction?.id || ''
       });
       const result = response.data?.data || response.data;
-      setBookingPayment(result.payment);
+      let paymentResult = result.payment;
+      if (result.payment.status === 'Successful' && reservedTransaction) {
+        boothPaymentSucceeded = true;
+        const completedTransaction = walletLedger.commitTransfer(reservedTransaction.id);
+        setWalletTransaction(completedTransaction);
+        const updatedWallet = walletLedger.snapshot(user);
+        setWallet(updatedWallet);
+        paymentResult = { ...result.payment, walletTransactionId: completedTransaction.id };
+      } else if (reservedTransaction) {
+        const released = walletLedger.releaseTransfer(reservedTransaction.id, 'Failed');
+        setWalletTransaction(released);
+        setWallet(walletLedger.snapshot(user));
+      }
+      setBookingPayment(paymentResult);
       updateBooth(result.booth.id, result.booth);
       setCheckoutStep('result');
       notify(result.payment.status === 'Successful'
         ? `Demo payment successful. Booth ${result.booth.number} is booked.`
-        : 'Demo payment failed. No money was charged and the booth is available again.');
+        : 'Wallet payment failed. The reservation was released.');
     } catch (error) {
+      if (reservedTransaction && !boothPaymentSucceeded) {
+        const released = walletLedger.releaseTransfer(reservedTransaction.id, 'Failed');
+        setWalletTransaction(released);
+        setWallet(walletLedger.snapshot(user));
+      }
       setPaymentError(error?.message || 'The demo payment could not be completed.');
     } finally {
       setPaymentWorking(false);
@@ -732,13 +840,12 @@ function BoothManagementContent({ role, notify, organizerTabs }) {
           floorName={selectedFloor?.name || ''}
           payment={bookingPayment}
           step={checkoutStep}
-          paymentMethod={paymentMethod}
-          setPaymentMethod={setPaymentMethod}
-          paymentOutcome={paymentOutcome}
-          setPaymentOutcome={setPaymentOutcome}
+          walletTransaction={walletTransaction}
+          accountId={user?.id}
+          walletAvailableCents={wallet?.availableCents}
+          walletError={walletError}
           working={paymentWorking}
           error={paymentError}
-          enabled={isDemoPaymentEnabled}
           onClose={closeBoothCheckout}
           onProceed={proceedToDemoPayment}
           onPay={payForBooth}
@@ -998,20 +1105,20 @@ function BoothCheckoutDialog({
   floorName,
   payment,
   step,
-  paymentMethod,
-  setPaymentMethod,
-  paymentOutcome,
-  setPaymentOutcome,
+  walletTransaction,
+  accountId,
+  walletAvailableCents,
+  walletError,
   working,
   error,
-  enabled,
   onClose,
   onProceed,
   onPay,
   onViewHistory
 }) {
-  const methods = ['Credit Card (Demo)', 'Debit Card (Demo)', 'Bank Transfer (Demo)'];
   const paymentStatus = payment?.status || 'Pending';
+  const priceCents = Math.round(Number(payment?.amount ?? booth.price) * 100);
+  const walletCanCover = priceCents === 0 || (walletAvailableCents != null && walletAvailableCents >= priceCents);
   return (
     <div className="floor-modal-backdrop" role="presentation" onMouseDown={event => {
       if (event.target === event.currentTarget && !working) onClose();
@@ -1031,52 +1138,33 @@ function BoothCheckoutDialog({
               <div><span>Booth size</span><strong>{booth.size}</strong></div>
               <div><span>Booth price</span><strong>{formatPrice(booth.price)}</strong></div>
               <div><span>Total amount</span><strong>{formatPrice(booth.price)}</strong></div>
+              <div><span>Available wallet</span><strong>{walletAvailableCents == null ? 'Balance unavailable' : formatPrice(walletAvailableCents / 100)}</strong></div>
             </div>
-            <p className="demo-payment-disclaimer">DEMO PAYMENT ONLY · No real payment will be taken. Do not enter card or bank details.</p>
+            <p className="demo-payment-disclaimer">Frontend wallet demo only · The booth price is charged from your PKR wallet and credited to the expo organizer. No bank or card details are requested.</p>
+            {walletError && <p className="booth-payment-error" role="alert">{walletError}</p>}
             {error && <p className="booth-payment-error" role="alert">{error}</p>}
             <div className="floor-modal-actions">
               <button type="button" className="btn btn-light" disabled={working} onClick={onClose}>Cancel</button>
-              <button type="button" className="btn btn-dark" disabled={working || !enabled} onClick={onProceed}>
-                {working ? 'Preparing demo checkout…' : 'Proceed to Demo Payment'}
+              <button type="button" className="btn btn-dark" disabled={working || !walletCanCover} onClick={onProceed}>
+                {working ? 'Preparing wallet checkout…' : 'Continue with wallet'}
               </button>
             </div>
           </>
         )}
         {step === 'payment' && (
           <>
-            <h3 id="booth-checkout-title" className="booth-checkout-subtitle">Demo payment</h3>
+            <h3 id="booth-checkout-title" className="booth-checkout-subtitle">EventSphere wallet</h3>
             <div className="booth-payment-order">
               <span>{eventName} · Booth {booth.number}</span>
               <strong>{formatPrice(payment?.amount ?? booth.price)}</strong>
               <span className="booth-payment-status">Payment status: {paymentStatus}</span>
             </div>
-            <p className="demo-payment-disclaimer">DEMO PAYMENT · This simulation does not contact a payment provider or move money. Never enter payment credentials.</p>
-            <fieldset className="demo-payment-options">
-              <legend>Choose a simulated payment method</legend>
-              {methods.map(method => (
-                <label key={method}>
-                  <input
-                    type="radio"
-                    name="demo-payment-method"
-                    value={method}
-                    checked={paymentMethod === method}
-                    onChange={() => setPaymentMethod(method)}
-                  />
-                  <span>{method}</span>
-                </label>
-              ))}
-            </fieldset>
-            <label className="demo-payment-outcome">Test outcome
-              <select value={paymentOutcome} onChange={event => setPaymentOutcome(event.target.value)}>
-                <option value="Successful">Simulate success</option>
-                <option value="Failed">Simulate failure</option>
-              </select>
-            </label>
+            <p className="demo-payment-disclaimer">No real money moves and no account details are collected. Your wallet balance is checked again before this demo payment is recorded.</p>
             {error && <p className="booth-payment-error" role="alert">{error}</p>}
             <div className="floor-modal-actions">
               <button type="button" className="btn btn-light" disabled={working} onClick={onClose}>Cancel booking</button>
-              <button type="button" className="btn btn-dark" disabled={working || !enabled} onClick={onPay}>
-                {working ? 'Processing demo payment…' : 'Pay Now (Demo)'}
+              <button type="button" className="btn btn-dark" disabled={working || !walletCanCover} onClick={onPay}>
+                {working ? 'Processing wallet payment…' : 'Pay from wallet'}
               </button>
             </div>
           </>
@@ -1103,6 +1191,7 @@ function BoothCheckoutDialog({
               <button type="button" className="btn btn-light" onClick={onClose}>Back to booths</button>
               <button type="button" className="btn btn-dark" onClick={onViewHistory}>Payment history</button>
             </div>
+            {walletTransaction && <WalletBill transaction={walletTransaction} accountId={accountId} />}
           </div>
         )}
       </section>

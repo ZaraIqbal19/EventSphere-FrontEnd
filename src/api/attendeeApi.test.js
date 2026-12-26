@@ -116,6 +116,29 @@ test('loads attendee expo exhibitors, exhibitor profiles, and booth details from
   ]);
 });
 
+test('normalizes an expo booth owner to the wallet account and assigned booth', async () => {
+  localStorage.setItem('eventsphere_token', 'live-token');
+  jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      Exhibitors: [{
+        Exhibitor: { _id: { $oid: 'account-1' }, companyName: 'Northstar', walletBalance: 12500 },
+        Booth: { _id: { $oid: 'booth-1' }, boothNumber: 'A12', floorName: 'Hall A' }
+      }]
+    })
+  });
+
+  await expect(attendeeApi.getExpoExhibitors('expo-1')).resolves.toMatchObject({
+    data: [{
+      id: 'account-1',
+      userId: 'account-1',
+      company: 'Northstar',
+      walletBalance: 12500,
+      booths: [{ id: 'booth-1', number: 'A12', floorName: 'Hall A' }]
+    }]
+  });
+});
+
 test('loads organizer attendee lists, specific profiles, and summary from the requested routes', async () => {
   localStorage.setItem('eventsphere_token', 'organizer-token');
   const attendee = { _id: 'attendee-1', name: 'Alex Carter', email: 'alex@example.com' };
