@@ -63,6 +63,21 @@ test('loads support requests and updates a request with a confirmed status', asy
   expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ status: 'In Progress' });
 });
 
+test('updates an attendee or exhibitor wallet using the new PKR balance', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ Message: 'Wallet updated' }));
+
+  await organizerOperationsApi.updateWalletBalance('user-1', 1575.5);
+
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/organizer/update-wallet/user-1',
+    expect.objectContaining({
+      method: 'PUT',
+      headers: { Authorization: 'Bearer organizer-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ walletBalance: 1575.5 })
+    })
+  );
+});
+
 test('rejects invalid support status and malformed inbox responses', async () => {
   const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({ Messages: 'not a list' }));
 
@@ -71,4 +86,13 @@ test('rejects invalid support status and malformed inbox responses', async () =>
   await expect(organizerOperationsApi.getInbox())
     .rejects.toThrow('The organizer inbox response did not contain a message list.');
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test('rejects invalid wallet values before making a request', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch');
+
+  await expect(organizerOperationsApi.updateWalletBalance('', 10)).rejects.toThrow('A valid user ID is required.');
+  await expect(organizerOperationsApi.updateWalletBalance('user-1', -1))
+    .rejects.toThrow('Wallet balance must be a valid non-negative amount in PKR.');
+  expect(fetchMock).not.toHaveBeenCalled();
 });

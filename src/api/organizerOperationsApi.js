@@ -62,8 +62,21 @@ const updateSupportRequestStatus = async (supportId, status) => {
   );
 };
 
+const updateWalletBalance = async (userId, walletBalance) => {
+  if (userId == null || !String(userId).trim()) throw new Error('A valid user ID is required.');
+  if (walletBalance == null || walletBalance === '' || !Number.isFinite(Number(walletBalance)) || Number(walletBalance) < 0) {
+    throw new Error('Wallet balance must be a valid non-negative amount in PKR.');
+  }
+  return authRequest(
+    'PUT',
+    `/organizer/update-wallet/${encodeURIComponent(String(userId).trim())}`,
+    { walletBalance: Number(walletBalance) }
+  );
+};
+
 export const organizerOperationsApi = {
   getInbox,
   getSupportRequests,
-  updateSupportRequestStatus
+  updateSupportRequestStatus,
+  updateWalletBalance
 };

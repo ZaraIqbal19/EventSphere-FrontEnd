@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AttendeeAccountManagement from './AttendeeAccountManagement';
 import { attendeeApi } from '../../api/attendeeApi';
+import { organizerOperationsApi } from '../../api/organizerOperationsApi';
 
 jest.mock('../../api/attendeeApi', () => ({
   attendeeApi: {
@@ -19,6 +20,10 @@ jest.mock('../../api/attendeeApi', () => ({
     reactivateOrganizerAttendee: jest.fn(),
     getOrganizerAttendeeSummary: jest.fn()
   }
+}));
+
+jest.mock('../../api/organizerOperationsApi', () => ({
+  organizerOperationsApi: { updateWalletBalance: jest.fn() }
 }));
 
 const attendee = {
@@ -46,6 +51,7 @@ beforeEach(() => {
   attendeeApi.getOrganizerAttendee.mockResolvedValue({ data: attendee });
   attendeeApi.updateOrganizerAttendee.mockResolvedValue({ data: {} });
   attendeeApi.suspendOrganizerAttendee.mockResolvedValue({ data: {} });
+  organizerOperationsApi.updateWalletBalance.mockResolvedValue({ data: { Message: 'Wallet updated' } });
 });
 
 test('loads summary and attendee details from organizer account APIs', async () => {
@@ -59,6 +65,22 @@ test('loads summary and attendee details from organizer account APIs', async () 
 
   expect(await screen.findByText('Main Street')).toBeInTheDocument();
   expect(attendeeApi.getOrganizerAttendee).toHaveBeenCalledWith('attendee-1');
+});
+
+test('adds funds to an attendee wallet and shows the resulting PKR balance', async () => {
+  attendeeApi.getOrganizerAttendee.mockResolvedValue({
+    data: { ...attendee, status: 'Active', walletBalance: 1250 }
+  });
+  render(<AttendeeAccountManagement notify={jest.fn()} />);
+
+  fireEvent.change(screen.getByLabelText('Attendee account view'), { target: { value: 'active' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'View Alex Carter details' }));
+  expect(await screen.findByText(/PKR/, { selector: 'strong' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Adjustment amount (PKR)'), { target: { value: '250' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add funds' }));
+
+  await waitFor(() => expect(organizerOperationsApi.updateWalletBalance).toHaveBeenCalledWith('attendee-1', 1500));
+  await waitFor(() => expect(screen.getByLabelText('Wallet balance')).toHaveTextContent('1,500.00'));
 });
 
 test('updates profile fields and an optional image using multipart form data', async () => {

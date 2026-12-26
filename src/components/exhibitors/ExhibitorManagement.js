@@ -4,6 +4,7 @@ import {
 } from 'react-icons/fi';
 import { exhibitorApi } from '../../api/exhibitorApi';
 import ConfirmDialog from '../common/ConfirmDialog';
+import WalletBalanceControl from '../organizer/WalletBalanceControl';
 import './exhibitorManagement.css';
 
 const views = [
@@ -388,6 +389,18 @@ export default function ExhibitorManagement({ notify }) {
                 <div><dt>Suspension reason</dt><dd>{selected.suspensionReason}</dd></div>
               )}
             </dl>
+            <WalletBalanceControl
+              userId={selected.userId || selected.id}
+              walletBalance={selected.walletBalance}
+              notify={notify}
+              onUpdated={walletBalance => {
+                const selectedUserId = selected.userId || selected.id;
+                setSelected(current => current?.id === selected.id ? { ...current, walletBalance } : current);
+                setItems(current => current.map(item => getUserId(item) === selectedUserId
+                  ? { ...item, walletBalance }
+                  : item));
+              }}
+            />
             <div className="dialog-actions">
               <button type="button" className="btn btn-dark" onClick={() => setSelected(null)}>Close</button>
             </div>

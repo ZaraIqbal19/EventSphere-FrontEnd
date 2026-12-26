@@ -3,6 +3,7 @@ import {
   FiEdit2, FiEye, FiRefreshCw, FiSearch, FiTrash2, FiUserCheck, FiUserX
 } from 'react-icons/fi';
 import { attendeeApi } from '../../api/attendeeApi';
+import WalletBalanceControl from '../organizer/WalletBalanceControl';
 import ConfirmDialog from '../common/ConfirmDialog';
 import './attendeeAccountManagement.css';
 
@@ -359,6 +360,15 @@ export default function AttendeeAccountManagement({ notify }) {
                   <div><dt>Address</dt><dd>{selected.address || '—'}</dd></div>
                   {selected.suspensionReason && <div><dt>Suspension reason</dt><dd>{selected.suspensionReason}</dd></div>}
                 </dl>
+                <WalletBalanceControl
+                  userId={selected.id}
+                  walletBalance={selected.walletBalance}
+                  notify={notify}
+                  onUpdated={walletBalance => {
+                    setSelected(current => current?.id === selected.id ? { ...current, walletBalance } : current);
+                    setItems(current => current.map(item => item.id === selected.id ? { ...item, walletBalance } : item));
+                  }}
+                />
               </>
             )}
           </section>

@@ -53,6 +53,7 @@ const toExhibitor = (exhibitor, statusOverride) => {
     contact: user.name || user.contact || 'Unknown',
     email: user.email || '',
     category: user.category || 'General',
+    walletBalance: user.walletBalance ?? user.WalletBalance ?? null,
     status: statusOverride || (suspended ? 'Suspended' : 'Active'),
     suspensionReason: user.suspensionReason || ''
   };

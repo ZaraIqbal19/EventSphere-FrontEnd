@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { exhibitorApi } from '../../api/exhibitorApi';
+import { organizerOperationsApi } from '../../api/organizerOperationsApi';
 import ExhibitorManagement from './ExhibitorManagement';
 
 jest.mock('../../api/exhibitorApi', () => ({
@@ -21,6 +22,10 @@ jest.mock('../../api/exhibitorApi', () => ({
     reactivate: jest.fn(),
     getReactivated: jest.fn()
   }
+}));
+
+jest.mock('../../api/organizerOperationsApi', () => ({
+  organizerOperationsApi: { updateWalletBalance: jest.fn() }
 }));
 
 const application = {
@@ -66,6 +71,7 @@ beforeEach(() => {
   exhibitorApi.getReactivated.mockResolvedValue({
     data: [{ ...application, id: 'user-1', status: 'Reactivated' }]
   });
+  organizerOperationsApi.updateWalletBalance.mockResolvedValue({ data: { Message: 'Wallet updated' } });
 });
 
 test('reviews applications and reactivates suspended exhibitors from their filtered views', async () => {
@@ -85,6 +91,25 @@ test('reviews applications and reactivates suspended exhibitors from their filte
 
   await waitFor(() => expect(exhibitorApi.reactivate).toHaveBeenCalledWith('user-1'));
   expect(notify).toHaveBeenCalledWith('Exhibitor account reactivated.');
+});
+
+test('deducts exhibitor wallet funds and displays the updated balance', async () => {
+  exhibitorApi.getRegisteredById.mockResolvedValue({
+    data: { ...application, id: 'user-1', status: 'Active', walletBalance: 2000 }
+  });
+  render(<ExhibitorManagement notify={notify} />);
+
+  fireEvent.change(screen.getByLabelText('Filter exhibitor management view'), {
+    target: { value: 'active' }
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'View details for Northstar Events' }));
+  expect(await screen.findByText(/PKR/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Adjustment amount (PKR)'), { target: { value: '500' } });
+  fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'subtract' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Deduct funds' }));
+
+  await waitFor(() => expect(organizerOperationsApi.updateWalletBalance).toHaveBeenCalledWith('user-1', 1500));
+  expect(await screen.findByText(/PKR\s*1,500\.00/)).toBeInTheDocument();
 });
 
 test('converts a selected attendee and captures a reason when suspending an exhibitor', async () => {

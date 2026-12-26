@@ -24,6 +24,7 @@ const organizerAttendee = (attendee, statusOverride) => {
     city: item.city || item.City || '',
     address: item.address || item.Address || '',
     bio: item.bio || item.Bio || '',
+    walletBalance: item.walletBalance ?? item.WalletBalance ?? null,
     profilePicture: item.profilePicture || item.ProfilePicture || item.profileImage || item.ProfileImage || '',
     status: statusOverride || item.status || item.Status || item.accountStatus || item.AccountStatus || 'Unknown'
   };
