@@ -7,6 +7,7 @@ export const send = async (method, path, body, token, responseType = 'json') => 
   const res = await fetch(`${process.env.REACT_APP_API_URL}${path}`, {
     method,
     headers: {
+      ...(responseType === 'stream' && { Accept: 'text/event-stream' }),
       ...(body && !isFormData && { 'Content-Type': 'application/json' }),
       ...(token && { Authorization: `Bearer ${token}` })
     },
@@ -15,13 +16,18 @@ export const send = async (method, path, body, token, responseType = 'json') => 
   });
   const data = res.ok && responseType === 'blob'
     ? await res.blob()
-    : await res.json().catch(() => ({}));
+    : res.ok && responseType === 'stream'
+      ? res.body
+      : await res.json().catch(() => ({}));
   if (!res.ok) {
     const error = new Error(data.Errors?.join(', ') || data.Message || 'Request failed');
     error.status = res.status;
     throw error;
   }
-  return { data, ...(responseType === 'blob' && { headers: res.headers }) };
+  if (responseType === 'stream' && !data) {
+    throw new Error('The response did not contain a readable stream.');
+  }
+  return { data, ...(['blob', 'stream'].includes(responseType) && { headers: res.headers }) };
 };
 
 const endSession = () => {

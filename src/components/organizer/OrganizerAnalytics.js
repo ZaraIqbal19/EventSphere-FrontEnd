@@ -1,17 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FiActivity, FiCalendar, FiInbox, FiMap, FiRefreshCw, FiUsers } from 'react-icons/fi';
 import { analyticsApi } from '../../api/analyticsApi';
 import { expoApi } from '../../api/expoApi';
 
-const unwrap = response => response?.data?.data || response?.data || response;
+const unwrap = response => response?.data?.data ?? response?.data ?? response;
+const countValue = value => {
+  const count = Number(value);
+  return Number.isFinite(count) && count >= 0 ? count : 0;
+};
 const summaryMetrics = summary => {
   const expos = summary?.Expos || {};
+  const expoStatusData = Object.entries(expos).map(([status, count]) => ({
+    label: status,
+    value: countValue(count)
+  }));
   return {
-    totalEvents: Object.values(expos).reduce((total, count) => total + (Number(count) || 0), 0),
-    expoStatusData: Object.entries(expos).map(([status, count]) => ({
-      label: status,
-      value: count
-    })),
+    totalEvents: expoStatusData.reduce((total, { value }) => total + value, 0),
+    expoStatusData,
     activeExhibitors: summary?.ActiveExhibitors,
     pendingApplications: summary?.PendingExhibitorRequests,
     booths: summary?.Booths || {},
@@ -74,6 +79,42 @@ const metricCards = [
   ['Upcoming sessions', 'upcomingSessions', FiActivity]
 ];
 
+function ExpoStatusChart({ data }) {
+  const maximum = Math.max(0, ...data.map(({ value }) => value));
+  const description = data.map(({ label, value }) => `${label}: ${value}`).join(', ');
+
+  return (
+    <div className="organizer-analytics-chart" role="img" aria-label={`Expos by status: ${description}`}>
+      {data.map(({ label, value }) => (
+        <div className="organizer-analytics-chart-row" key={label}>
+          <span>{label}</span>
+          <span
+            className="organizer-analytics-chart-track"
+            style={{ display: 'block', height: 8, backgroundColor: 'rgba(0, 0, 0, 0.08)' }}
+          >
+            <span
+              className="organizer-analytics-chart-bar"
+              style={{
+                display: 'block',
+                height: '100%',
+                width: `${maximum ? (value / maximum) * 100 : 0}%`,
+                backgroundColor: 'currentColor'
+              }}
+            />
+          </span>
+          <strong>{value.toLocaleString()}</strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const formatMetric = value => {
+  if (value == null || value === '') return '—';
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) && numericValue >= 0 ? numericValue.toLocaleString() : '—';
+};
+
 export default function OrganizerAnalytics() {
   const [summary, setSummary] = useState(null);
   const [summaryError, setSummaryError] = useState('');
@@ -87,6 +128,7 @@ export default function OrganizerAnalytics() {
   const [expoLoading, setExpoLoading] = useState(false);
   const [expoError, setExpoError] = useState('');
   const [expoListError, setExpoListError] = useState('');
+  const expoRequestVersion = useRef(0);
 
   const loadSummary = useCallback(async () => {
     setSummaryLoading(true);
@@ -131,6 +173,7 @@ export default function OrganizerAnalytics() {
   }, []);
 
   const loadExpoData = useCallback(async selectedId => {
+    const requestVersion = ++expoRequestVersion.current;
     if (!selectedId) {
       setExpoData(null);
       setExpoError('');
@@ -139,15 +182,20 @@ export default function OrganizerAnalytics() {
     }
     setExpoLoading(true);
     setExpoError('');
+    setExpoData(null);
     try {
       const response = await analyticsApi.getExpoAnalytics(selectedId);
-      setExpoData(unwrap(response));
+      if (requestVersion === expoRequestVersion.current) setExpoData(unwrap(response));
     } catch (error) {
-      setExpoError(error?.message || 'Expo analytics could not be loaded.');
+      if (requestVersion === expoRequestVersion.current) {
+        setExpoError(error?.message || 'Expo analytics could not be loaded.');
+      }
     } finally {
-      setExpoLoading(false);
+      if (requestVersion === expoRequestVersion.current) setExpoLoading(false);
     }
   }, []);
+
+  useEffect(() => () => { expoRequestVersion.current += 1; }, []);
 
   useEffect(() => {
     loadSummary();
@@ -184,10 +232,15 @@ export default function OrganizerAnalytics() {
         <>
           <div className="stat-grid">
             {metricCards.map(([label, key, Icon]) => (
-              <article className="stat-card" key={key}><div className="stat-icon"><Icon /></div><div><small>{label}</small><strong>{values[key] == null ? '—' : Number(values[key]).toLocaleString()}</strong><span>Current organizer totals</span></div></article>
+              <article className="stat-card" key={key}><div className="stat-icon"><Icon /></div><div><small>{label}</small><strong>{formatMetric(values[key])}</strong><span>Current organizer totals</span></div></article>
             ))}
           </div>
-          <AnalyticsPanel title="Expos by status" data={metrics.expoStatusData} />
+          <section className="panel organizer-analytics-panel">
+            <div className="panel-head"><div><span>Live data</span><h3>Expos by status</h3></div></div>
+            {metrics.expoStatusData.length
+              ? <ExpoStatusChart data={metrics.expoStatusData} />
+              : <p className="empty-table">No expo status data available.</p>}
+          </section>
         </>
       )}
       <section className="panel organizer-analytics-panel">

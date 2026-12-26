@@ -1,91 +1,69 @@
 import { chatbotApi } from './chatbotApi';
 
-const storageKeys = [
-  'eventsphere_expos',
-  'eventsphere_schedules',
-  'eventsphere_booths',
-  'eventsphere_exhibitors'
-];
+const response = data => ({ ok: true, json: async () => data });
 
 beforeEach(() => {
-  storageKeys.forEach(key => localStorage.removeItem(key));
+  localStorage.setItem('eventsphere_token', 'attendee-token');
 });
 
 afterEach(() => {
-  storageKeys.forEach(key => localStorage.removeItem(key));
+  jest.restoreAllMocks();
+  localStorage.removeItem('eventsphere_token');
 });
 
-const ask = async (message, user) => (await chatbotApi.ask({ message, user })).answer;
+test('sends chatbot questions to the authenticated API and returns its answer', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({
+    data: { answer: 'Your question was answered.' }
+  }));
 
-test('answers specific event questions with the listed date, venue and description', async () => {
-  const answer = await ask('When and where is Tech Expo 2026?');
-
-  expect(answer).toContain('October 18–20, 2026');
-  expect(answer).toContain('Dubai World Trade Centre');
-  expect(answer).toContain('Future Technology');
+  await expect(chatbotApi.ask({ message: '  When is the event?  ' })).resolves.toEqual({
+    answer: 'Your question was answered.',
+    data: { data: { answer: 'Your question was answered.' } }
+  });
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://event-sphere-backend-mauve.vercel.app/chatbot/send-message',
+    expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({ Authorization: 'Bearer attendee-token' }),
+      body: JSON.stringify({ message: 'When is the event?' })
+    })
+  );
 });
 
-test('matches event questions by location and reports event registration counts', async () => {
-  const answer = await ask('How many attendee registrations are there for the event in Dubai?');
+test('connects chatbot action, conversation, and history endpoints', async () => {
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(response({ Message: 'OK' }));
 
-  expect(answer).toContain('Tech Expo 2026');
-  expect(answer).toContain('2,840 attendee registrations');
+  await chatbotApi.confirmAction('action 1');
+  await chatbotApi.cancelAction('action 2');
+  await chatbotApi.getHistory();
+  await chatbotApi.getConversation('conversation 1');
+  await chatbotApi.deleteConversation('conversation 2');
+  await chatbotApi.clearHistory();
+
+  expect(fetchMock.mock.calls.map(([url, options]) => [url, options.method])).toEqual([
+    ['https://event-sphere-backend-mauve.vercel.app/chatbot/confirm-action/action%201', 'POST'],
+    ['https://event-sphere-backend-mauve.vercel.app/chatbot/cancel-action/action%202', 'POST'],
+    ['https://event-sphere-backend-mauve.vercel.app/chatbot/history', 'GET'],
+    ['https://event-sphere-backend-mauve.vercel.app/chatbot/conversation/conversation%201', 'GET'],
+    ['https://event-sphere-backend-mauve.vercel.app/chatbot/conversation/conversation%202', 'DELETE'],
+    ['https://event-sphere-backend-mauve.vercel.app/chatbot/clear-history', 'DELETE']
+  ]);
+  fetchMock.mock.calls.forEach(([, options]) => {
+    expect(options.headers.Authorization).toBe('Bearer attendee-token');
+  });
 });
 
-test('answers session questions with matching speaker and location details', async () => {
-  const answer = await ask('Who is speaking at AI in Live Experiences and where?');
-
-  expect(answer).toContain('Marcus Liu');
-  expect(answer).toContain('Hall B');
-  expect(answer).toContain('11:00');
+test('rejects empty messages and missing action or conversation IDs', async () => {
+  expect(() => chatbotApi.sendMessage('  ')).toThrow('Enter a message for the chatbot.');
+  expect(() => chatbotApi.confirmAction(' ')).toThrow('A valid action ID is required.');
+  expect(() => chatbotApi.cancelAction(null)).toThrow('A valid action ID is required.');
+  expect(() => chatbotApi.getConversation('')).toThrow('A valid conversation ID is required.');
+  expect(() => chatbotApi.deleteConversation(null)).toThrow('A valid conversation ID is required.');
 });
 
-test('answers booth questions with the booth actual status and exhibitor', async () => {
-  const answer = await ask('Is booth A02 available?');
+test('reports an invalid chatbot answer instead of displaying an empty response', async () => {
+  jest.spyOn(global, 'fetch').mockResolvedValue(response({ status: 'ok' }));
 
-  expect(answer).toContain('Booth A02 is reserved');
-  expect(answer).toContain('Nova Exhibitions');
-});
-
-test('answers exhibitor questions using the company directory', async () => {
-  const answer = await ask('What products does GreenTech sell?');
-
-  expect(answer).toContain('GreenTech Co.');
-  expect(answer).toContain('Solar systems');
-  expect(answer).toContain('Pending');
-});
-
-test('resolves a company mentioned without an exhibitor keyword', async () => {
-  const answer = await ask('Tell me about GreenTech Co.');
-
-  expect(answer).toContain('GreenTech Co.');
-  expect(answer).toContain('Solar systems');
-});
-
-test('resolves a schedule item when the question mentions its name only', async () => {
-  const answer = await ask('When is AI in Live Experiences?');
-
-  expect(answer).toContain('October 18, 2026');
-  expect(answer).toContain('11:00');
-  expect(answer).toContain('Hall B');
-});
-
-test('answers attendee registration questions with the correct account guidance', async () => {
-  const answer = await ask('How do I register for an event?', { role: 'attendee' });
-
-  expect(answer).toContain('Browse the published events');
-  expect(answer).toContain('reserve your place');
-});
-
-test('does not invent answers for information the site does not list', async () => {
-  const answer = await ask('How much are tickets for Tech Expo 2026?');
-
-  expect(answer).toContain('Ticket prices for Tech Expo 2026 are not listed');
-});
-
-test('offers useful supported topics when a question is outside the site knowledge', async () => {
-  const answer = await ask('Can you recommend a movie?');
-
-  expect(answer).toContain('I don’t have enough information');
-  expect(answer).toContain('listed event');
+  await expect(chatbotApi.ask({ message: 'Hello' }))
+    .rejects.toThrow('The chatbot response did not contain an answer.');
 });

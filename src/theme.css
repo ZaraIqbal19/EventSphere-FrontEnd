@@ -3807,7 +3807,7 @@ html[data-theme="dark"] .event-detail-info aside {
 
 .registration-controls {
   display: grid;
-  grid-template-columns: minmax(220px, 1.5fr) repeat(3, minmax(150px, 1fr));
+  grid-template-columns: minmax(220px, 1.5fr) repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
   margin: 0 0 22px;
 }
@@ -4182,5 +4182,24 @@ html[data-theme="dark"] .registration-detail-panel dd {
   .registration-payment {
     max-width: 100%;
     text-align: left;
+  }
+}
+
+@media (max-width: 600px) {
+  .notifications-page article {
+    align-items: flex-start;
+    padding: 12px 0;
+  }
+
+  .notifications-page article > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .notifications-page article button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
   }
 }

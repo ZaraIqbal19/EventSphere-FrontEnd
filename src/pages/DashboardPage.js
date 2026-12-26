@@ -44,11 +44,7 @@ const roleConfig = {
   organizer: { title: 'Organizer', nav: organizerNav },
   exhibitor: {
     title: 'Exhibitor',
-<<<<<<< HEAD
-    nav: [['Overview', 'overview', FiHome], ['My Expos', 'expos', FiCalendar], ['Booths', 'booths', FiMap], ['Messages', 'messages', FiMessageCircle], ['Payment History', 'payments', FiBriefcase], ['Company Profile', 'profile', FiBriefcase], ['Event updates', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]],
-=======
-    nav: [['Overview', 'overview', FiHome], ['Wallet', 'wallet', FiDollarSign], ['My Expos', 'expos', FiCalendar], ['Booths', 'booths', FiMap], ['Payment History', 'payments', FiBriefcase], ['Company Profile', 'profile', FiBriefcase], ['Event updates', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]],
->>>>>>> 8f26f625b7f1d3d289ccce9e3c38ee86ff7801c4
+    nav: [['Overview', 'overview', FiHome], ['Wallet', 'wallet', FiDollarSign], ['My Expos', 'expos', FiCalendar], ['Booths', 'booths', FiMap], ['Messages', 'messages', FiMessageCircle], ['Payment History', 'payments', FiBriefcase], ['Company Profile', 'profile', FiBriefcase], ['Event updates', 'communications', FiBell], ['Feedback', 'feedback', FiHelpCircle]],
   },
   attendee: {
     title: 'Attendee',
@@ -261,14 +257,10 @@ export default function DashboardPage() {
         {notificationsError && <p className="events-status events-error" role="alert">{notificationsError} <button type="button" className="btn btn-outline-dark" onClick={() => setNotificationAttempt(attempt => attempt + 1)}>Retry</button></p>}
         <main className="dashboard-content">
           {module === 'overview' && <Overview role={user.role} user={user} />}
-<<<<<<< HEAD
           {module === 'expos' && (user.role === 'exhibitor'
             ? <ExhibitorExpoApplications notify={notify} />
             : <Expos role={user.role} notify={notify} />)}
-=======
           {module === 'wallet' && <WalletPage />}
-          {module === 'expos' && <Expos role={user.role} notify={notify} />}
->>>>>>> 8f26f625b7f1d3d289ccce9e3c38ee86ff7801c4
           {module === 'expo-applications' && isOrganizer(user.role) && <ExpoApplicationManagement notify={notify} />}
           {module === 'attendees' && isOrganizer(user.role) && <Attendees notify={notify} />}
           {module === 'floors' && isOrganizer(user.role) && <FloorManagement notify={notify} />}

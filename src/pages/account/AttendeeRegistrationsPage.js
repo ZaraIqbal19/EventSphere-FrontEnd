@@ -11,6 +11,27 @@ function statusClass(status) {
   return status.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 }
 
+function toRegistration(item) {
+  const expo = item?.expo || item?.Expo || item;
+  const id = item?.expoId ?? item?.ExpoId ?? item?.expoID ?? item?.ExpoID
+    ?? expo?.id ?? expo?._id;
+  const eventTitle = item?.title || item?.Title || expo?.title || expo?.Title;
+  if (id == null || !String(id).trim() || typeof eventTitle !== 'string' || !eventTitle.trim()) {
+    throw new Error('The attendee registrations response contained an invalid event registration.');
+  }
+
+  const startDate = item.startDate || item.StartDate || item.date || item.Date || expo?.startDate || expo?.StartDate || '';
+  return {
+    id: String(id).trim(),
+    eventTitle: eventTitle.trim(),
+    eventDate: startDate ? String(startDate).slice(0, 10) : '',
+    eventEndDate: String(item.endDate || item.EndDate || expo?.endDate || expo?.EndDate || startDate).slice(0, 10),
+    eventLocation: item.location || item.Location || expo?.location || expo?.Location || '',
+    bookedAt: item.registeredAt || item.RegisteredAt || item.createdAt || item.CreatedAt || '',
+    registrationStatus: String(item.registrationStatus || item.RegistrationStatus || item.status || item.Status || 'Registered')
+  };
+}
+
 export default function AttendeeRegistrationsPage() {
   const { user } = useAuth();
   const [registrations, setRegistrations] = useState([]);
@@ -21,7 +42,7 @@ export default function AttendeeRegistrationsPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortOrder, setSortOrder] = useState('newest');
 
-    useEffect(() => {
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
@@ -35,17 +56,7 @@ export default function AttendeeRegistrationsPage() {
         if (!Array.isArray(expos)) {
           throw new Error('The attendee registrations response did not contain an expo list.');
         }
-        const list = expos.map(item => ({
-          id: item.expoId,
-          eventTitle: item.title,
-          eventDate: item.startDate?.slice(0, 10),
-          eventLocation: item.location,
-          bookedAt: item.registeredAt,
-          registrationStatus: 'Confirmed',
-          paymentStatus: 'Free registration',
-          ticketType: 'Expo pass',
-          quantity: 1
-        }));
+        const list = expos.map(toRegistration);
         if (active) setRegistrations(list);
       })
       .catch(err => {
@@ -73,6 +84,7 @@ export default function AttendeeRegistrationsPage() {
         return sortOrder === 'newest' ? rightDate - leftDate : leftDate - rightDate;
       });
   }, [registrations, search, statusFilter, timeFilter, sortOrder]);
+  const registrationStatuses = [...new Set(registrations.map(item => item.registrationStatus).filter(Boolean))];
 
   return (
     <div className="landing-page">
@@ -81,7 +93,7 @@ export default function AttendeeRegistrationsPage() {
         <header className="account-heading">
           <span className="eyebrow">Your EventSphere account</span>
           <h1>My Registrations</h1>
-          <p>All your event sign-ups and booking details, together in one place.</p>
+          <p>Track your event registrations, check event dates, and return to event details.</p>
         </header>
         <AccountNavigation active="registrations" />
 
@@ -105,16 +117,15 @@ export default function AttendeeRegistrationsPage() {
               <option value="past">Past events</option>
             </select>
           </label>
-          <label>
-            <span className="sr-only">Filter registrations by status</span>
-            <select aria-label="Filter registrations by status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
-              <option value="all">All statuses</option>
-              <option value="Confirmed">Confirmed</option>
-              <option value="Pending Payment">Pending Payment</option>
-              <option value="Cancelled">Cancelled</option>
-              <option value="Unverified legacy booking">Unverified</option>
-            </select>
-          </label>
+          {registrationStatuses.length > 1 && (
+            <label>
+              <span className="sr-only">Filter registrations by status</span>
+              <select aria-label="Filter registrations by status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+                <option value="all">All statuses</option>
+                {registrationStatuses.map(status => <option key={status} value={status}>{status}</option>)}
+              </select>
+            </label>
+          )}
           <label>
             <span className="sr-only">Sort registrations</span>
             <select aria-label="Sort registrations" value={sortOrder} onChange={event => setSortOrder(event.target.value)}>
@@ -156,9 +167,6 @@ export default function AttendeeRegistrationsPage() {
           )}
           {!loading && !error && visibleRegistrations.length > 0 && (
             <>
-              {registrations.some(registration => registration.isMockPreview) && (
-                <p className="registration-demo-note">Sample preview data only. No booking or payment was created.</p>
-              )}
               <div className="registration-card-grid">
                 {visibleRegistrations.map(registration => (
                   <article className="registration-card" key={registration.id}>
@@ -170,19 +178,15 @@ export default function AttendeeRegistrationsPage() {
                         <span className={`registration-status registration-status--${statusClass(registration.registrationStatus)}`}>
                           {registration.registrationStatus}
                         </span>
-                        <span className="registration-payment">{registration.paymentStatus || 'Payment not recorded'}</span>
                       </div>
-                      {registration.isMockPreview && <span className="registration-sample-label">Sample</span>}
                       <h2>{registration.eventTitle}</h2>
                       <p className="registration-card-detail"><FiCalendar /> {formatRegistrationDate(registration.eventDate)} · {registration.eventTime || 'Time to be announced'}</p>
                       <p className="registration-card-detail"><FiMapPin /> {registration.eventLocation || 'Location to be announced'}</p>
                       <dl className="registration-card-meta">
-                        <div><dt>Registered</dt><dd>{formatRegistrationDate(registration.bookedAt)}</dd></div>
-                        <div><dt>Ticket</dt><dd>{registration.ticketType || 'Not specified'} · {registration.quantity || 1}</dd></div>
-                        <div><dt>Booking reference</dt><dd>{registration.bookingReference || 'Not issued'}</dd></div>
+                        <div><dt>Registration date</dt><dd>{formatRegistrationDate(registration.bookedAt)}</dd></div>
                       </dl>
-                      <Link className="btn btn-outline-dark registration-details-link" to={`/events/${registration.id}`}>
-                        View Details <FiArrowRight />
+                      <Link className="btn btn-outline-dark registration-details-link" to={`/events/${encodeURIComponent(registration.id)}`}>
+                        View event <FiArrowRight />
                       </Link>
                     </div>
                   </article>

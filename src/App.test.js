@@ -4,6 +4,7 @@ import { authApi } from './api/authApi';
 import { bookingApi } from './api/bookingApi';
 import { attendeeApi } from './api/attendeeApi';
 import { expoApi } from './api/expoApi';
+import { chatbotApi } from './api/chatbotApi';
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/');
@@ -28,6 +29,9 @@ afterEach(() => {
 });
 
 test('renders the public site, chatbot and theme toggle', async () => {
+  jest.spyOn(chatbotApi, 'ask').mockResolvedValue({
+    answer: 'I’m the EventSphere AI assistant, not a human representative.'
+  });
   render(<App />);
   expect(screen.getByRole('heading', { name: /every event/i })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Quick Links' })).toBeInTheDocument();

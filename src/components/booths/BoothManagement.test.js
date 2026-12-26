@@ -61,7 +61,7 @@ jest.mock('../../api/floorApi', () => ({
 }));
 
 beforeEach(() => {
-<<<<<<< HEAD
+  localStorage.removeItem('eventsphere_wallet_ledger_v1');
   exhibitorApi.getPublishedExpos.mockResolvedValue({ data: [] });
   exhibitorApi.getMyExpoApplications.mockResolvedValue({ data: [] });
   exhibitorApi.getAvailableExhibitorBooths.mockResolvedValue({
@@ -72,11 +72,6 @@ beforeEach(() => {
   exhibitorApi.updateExhibitorBooth.mockResolvedValue({ data: { Message: 'Updated' } });
 });
 
-function renderBoothManagement(role, notify = jest.fn(), exhibitorStatus = 'Approved', exhibitorView = 'demo') {
-=======
-  localStorage.removeItem('eventsphere_wallet_ledger_v1');
-});
-
 const exhibitorUser = {
   id: 'u2',
   name: 'Demo Contact',
@@ -85,8 +80,7 @@ const exhibitorUser = {
   walletBalance: 10000
 };
 
-function renderBoothManagement(role, notify = jest.fn(), exhibitorStatus = 'Approved') {
->>>>>>> 8f26f625b7f1d3d289ccce9e3c38ee86ff7801c4
+function renderBoothManagement(role, notify = jest.fn(), exhibitorStatus = 'Approved', exhibitorView = 'demo') {
   useAuth.mockReturnValue({
     user: exhibitorUser
   });

@@ -53,3 +53,11 @@ test('uses live endpoints for read state and notification deletion', async () =>
   expect(authRequest).toHaveBeenNthCalledWith(2, 'PUT', '/notifications/mark-all-notifications-read');
   expect(authRequest).toHaveBeenNthCalledWith(3, 'DELETE', '/notifications/delete-notification/notification-2');
 });
+
+test('opens the authenticated notification event stream', async () => {
+  const stream = { getReader: jest.fn() };
+  authRequest.mockResolvedValue({ data: stream });
+
+  await expect(notificationApi.openStream()).resolves.toEqual({ data: stream });
+  expect(authRequest).toHaveBeenCalledWith('GET', '/notifications/stream', undefined, 'stream');
+});

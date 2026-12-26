@@ -31,7 +31,7 @@ function App() {
     <ErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
-          <BrowserRouter>
+          <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <BoothFloorProvider>
               <Routes>
                 <Route path="/" element={<LandingPage />} />

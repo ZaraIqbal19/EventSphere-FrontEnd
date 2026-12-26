@@ -51,6 +51,7 @@ export const notificationApi = {
     return markRead(id);
   },
   markAllRead: () => authRequest('PUT', '/notifications/mark-all-notifications-read'),
+  openStream: () => authRequest('GET', '/notifications/stream', undefined, 'stream'),
   remove: id => {
     if (id == null || !String(id).trim()) throw new Error('A valid notification ID is required.');
     return authRequest('DELETE', `/notifications/delete-notification/${encodeURIComponent(String(id).trim())}`);
