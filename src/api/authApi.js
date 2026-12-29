@@ -107,10 +107,35 @@ const requestEmailChange = async ({ newEmail }) => {
   };
 };
 
-const applyExhibitor = async ({ company, companyName }) => {
-  const { data: application } = await authPost('/auth/apply-exhibitor', {
-    companyName: companyName || company
-  });
+const applyExhibitor = async payload => {
+  const {
+    company, companyName, businessCategory, businessDescription, businessAddress,
+    phoneNumber, website, productsServices, preferredBoothType, exhibitorReason,
+    logoFile, productFiles
+  } = payload || {};
+  const body = {
+    companyName: companyName || company,
+    businessCategory,
+    businessDescription,
+    businessAddress,
+    phoneNumber,
+    website,
+    productsServices,
+    preferredBoothType,
+    exhibitorReason
+  };
+  const hasFiles = logoFile || (Array.isArray(productFiles) && productFiles.length);
+  let requestBody = body;
+  if (hasFiles) {
+    const formData = new FormData();
+    Object.entries(body).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') formData.append(key, String(value));
+    });
+    if (logoFile) formData.append('companyLogo', logoFile);
+    (productFiles || []).forEach(file => formData.append('productImages', file));
+    requestBody = formData;
+  }
+  const { data: application } = await authRequest('POST', '/auth/apply-exhibitor', requestBody);
   return {
     data: {
       applicationStatus: application.Status?.toLowerCase(),

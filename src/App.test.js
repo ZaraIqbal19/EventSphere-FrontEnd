@@ -513,11 +513,23 @@ test('submits exhibitor application without promoting the attendee before approv
 
   fireEvent.click(await screen.findByRole('button', { name: 'Become an exhibitor' }));
   fireEvent.change(await screen.findByLabelText('Company name'), { target: { value: 'Northstar Events' } });
+  fireEvent.change(screen.getByLabelText('Business category'), { target: { value: 'Technology' } });
+  fireEvent.change(screen.getByLabelText('Preferred booth type'), { target: { value: 'Premium' } });
+  fireEvent.change(screen.getByLabelText('Business description'), { target: { value: 'Northstar builds practical technology products for growing businesses.' } });
+  fireEvent.change(screen.getByLabelText('Business address'), { target: { value: 'Main Boulevard, Karachi, Pakistan' } });
+  fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '+92 300 1234567' } });
+  fireEvent.change(screen.getByLabelText('Products/services details'), { target: { value: 'We showcase enterprise software, automation tools, and support services.' } });
+  fireEvent.change(screen.getByLabelText('Why do you want to become an exhibitor?'), { target: { value: 'We want to meet qualified buyers and grow our partner network.' } });
   fireEvent.click(screen.getByLabelText(/authorized to represent this company/i));
   fireEvent.click(screen.getByRole('button', { name: 'Submit application' }));
 
   expect(await screen.findByText(/submitted and is pending organizer approval/i)).toBeInTheDocument();
-  expect(applyExhibitor).toHaveBeenCalledWith({ company: 'Northstar Events' });
+  expect(applyExhibitor).toHaveBeenCalledWith(expect.objectContaining({
+    companyName: 'Northstar Events',
+    businessCategory: 'Technology',
+    preferredBoothType: 'Premium',
+    phoneNumber: '+92 300 1234567'
+  }));
   expect(window.location.pathname).toBe('/attendee');
   expect(JSON.parse(localStorage.getItem('eventsphere_user')).role).toBe('attendee');
 });

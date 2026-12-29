@@ -379,6 +379,16 @@ export default function ExhibitorManagement({ notify }) {
               <div><dt>Company</dt><dd>{selected.company || 'Not recorded'}</dd></div>
               <div><dt>Category</dt><dd>{selected.category || 'General'}</dd></div>
               <div><dt>Products</dt><dd>{selected.products || 'Not listed'}</dd></div>
+              <div><dt>Business category</dt><dd>{selected.businessCategory || 'Not recorded'}</dd></div>
+              <div><dt>Business description</dt><dd>{selected.businessDescription || 'Not recorded'}</dd></div>
+              <div><dt>Business address</dt><dd>{selected.businessAddress || 'Not recorded'}</dd></div>
+              <div><dt>Phone number</dt><dd>{selected.phoneNumber || 'Not recorded'}</dd></div>
+              <div><dt>Company website</dt><dd>{selected.website || 'Not recorded'}</dd></div>
+              <div><dt>Products/services</dt><dd>{selected.productsServices || 'Not recorded'}</dd></div>
+              <div><dt>Preferred booth type</dt><dd>{selected.preferredBoothType || 'Not recorded'}</dd></div>
+              <div><dt>Exhibitor reason</dt><dd>{selected.exhibitorReason || 'Not recorded'}</dd></div>
+              {(selected.companyLogoUrl || selected.logoUrl) && <div><dt>Company logo</dt><dd><img className="exhibitor-detail-image" src={selected.companyLogoUrl || selected.logoUrl} alt="Company logo" /></dd></div>}
+              {Array.isArray(selected.productImageUrls) && selected.productImageUrls.length > 0 && <div><dt>Product images</dt><dd className="exhibitor-detail-images">{selected.productImageUrls.map((url, index) => <img key={url} src={url} alt={`Product ${index + 1}`} />)}</dd></div>}
               <div><dt>Status</dt><dd>{selected.status || 'Unknown'}</dd></div>
               <div><dt>User ID</dt><dd>{selected.userId || selected.id || 'Not recorded'}</dd></div>
               <div><dt>Applied</dt><dd>{formatDate(selected.createdAt)}</dd></div>

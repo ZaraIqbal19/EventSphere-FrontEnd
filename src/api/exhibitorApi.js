@@ -49,6 +49,10 @@ const toApplication = app => {
   const userId = toId(
     app.userId || app.UserId || app.exhibitorId || app.ExhibitorId
   );
+  const productImages = app.productImageUrls || app.ProductImageUrls || app.productImages || app.ProductImages || [];
+  const productImageUrls = Array.isArray(productImages)
+    ? productImages.map(image => typeof image === 'string' ? image : image?.url || image?.Url || '').filter(Boolean)
+    : [];
   return {
     ...app,
     id,
@@ -57,6 +61,16 @@ const toApplication = app => {
     contact: app.name || app.Name || app.contact || 'Unknown',
     email: app.email || app.Email || '',
     category: app.category || app.Category || 'General',
+    businessCategory: app.businessCategory || app.BusinessCategory || '',
+    businessDescription: app.businessDescription || app.BusinessDescription || '',
+    businessAddress: app.businessAddress || app.BusinessAddress || '',
+    phoneNumber: app.phoneNumber || app.PhoneNumber || '',
+    website: app.website || app.Website || app.companyWebsite || app.CompanyWebsite || '',
+    productsServices: app.productsServices || app.ProductsServices || app.productDetails || app.ProductDetails || '',
+    preferredBoothType: app.preferredBoothType || app.PreferredBoothType || '',
+    exhibitorReason: app.exhibitorReason || app.ExhibitorReason || app.reason || app.Reason || '',
+    companyLogoUrl: app.companyLogoUrl || app.CompanyLogoUrl || app.logoUrl || app.LogoUrl || '',
+    productImageUrls,
     status: toUiStatus[status] || app.status || app.Status || 'Pending'
   };
 };
