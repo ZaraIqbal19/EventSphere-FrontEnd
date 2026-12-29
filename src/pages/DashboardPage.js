@@ -659,21 +659,32 @@ function Expos({ role, notify }) {
           <div className="expo-section-heading full"><span><FiActivity /></span><div><b>Story & cover</b><small>Give attendees a clear overview and a memorable first impression.</small></div></div>
           <label className="full">Description<textarea required value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
           <div className="expo-image-field full">
-            <div>
-              <strong>Expo image</strong>
-              <small>Add a cover image for event listings and details.</small>
+            <div className="expo-image-copy">
+              <strong>Event cover image</strong>
+              <small>Use a clear landscape image for event listings and details.</small>
             </div>
-            {form.imageUrl && (
+            {form.imageUrl ? (
               <div className="expo-image-preview">
                 <img src={form.imageUrl} alt="Selected expo cover preview" />
+                <div className="expo-image-preview-actions">
+                  <label className="expo-image-replace" htmlFor="expo-image-upload">
+                    <FiUpload /> Replace image
+                    <input ref={imageInputRef} id="expo-image-upload" aria-label="Replace cover image" type="file" accept="image/png,image/jpeg,image/webp" onChange={selectExpoImage} />
+                  </label>
+                  {imageFile && <button type="button" className="expo-image-remove" disabled={saving} onClick={removeSelectedImage}>Remove selected image</button>}
+                </div>
               </div>
+            ) : (
+              <label className="expo-image-upload" htmlFor="expo-image-upload">
+                <span className="expo-image-upload-icon"><FiUpload /></span>
+                <span className="expo-image-upload-copy">
+                  <strong>Add cover image</strong>
+                  <small>PNG, JPG or WebP · Maximum 5 MB</small>
+                </span>
+                <span className="expo-image-browse">Browse image</span>
+                <input ref={imageInputRef} id="expo-image-upload" aria-label="Add cover image" type="file" accept="image/png,image/jpeg,image/webp" onChange={selectExpoImage} />
+              </label>
             )}
-            {imageFile && <button type="button" className="expo-image-remove" disabled={saving} onClick={removeSelectedImage}>Remove selected image</button>}
-            <label className="expo-image-upload" htmlFor="expo-image-upload">
-              <FiUpload />
-              <span>{form.imageUrl ? 'Change image' : 'Choose image'}</span>
-              <input ref={imageInputRef} id="expo-image-upload" type="file" accept="image/png,image/jpeg,image/webp" onChange={selectExpoImage} />
-            </label>
             {imageError && <p className="expo-image-error" role="alert">{imageError}</p>}
           </div>
           </div>

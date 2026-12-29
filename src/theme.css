@@ -5280,18 +5280,163 @@ html[data-theme="dark"] .registration-detail-panel dd {
 }
 
 .expo-form-dialog .expo-image-field {
+  grid-template-columns: 1fr;
   padding: 16px;
   border: 1px dashed #c9c4d5;
   border-radius: 12px;
   background: #faf9fd;
 }
 
+.expo-image-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.expo-form-dialog .expo-image-copy strong {
+  color: #172033;
+  font-size: .82rem;
+}
+
+.expo-form-dialog .expo-image-copy small {
+  color: #70788a;
+  font-size: .72rem;
+}
+
 .expo-form-dialog .expo-image-upload {
-  background: #51436d;
+  grid-column: 1;
+  grid-row: auto;
+  display: flex !important;
+  min-height: 108px;
+  align-items: center;
+  gap: 14px !important;
+  padding: 20px;
+  border: 1px solid #ded8e9;
+  border-radius: 12px;
+  color: #172033 !important;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
 }
 
 .expo-form-dialog .expo-image-upload:hover {
+  border-color: #9183aa;
+  background: #f7f5fb;
+  box-shadow: 0 8px 22px rgba(81, 67, 109, .08);
+}
+
+.expo-image-upload-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 12px;
+  color: #51436d;
+  background: #efecf5;
+  font-size: 1.15rem;
+}
+
+.expo-image-upload-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.expo-image-upload-copy strong {
+  color: #172033;
+  font-size: .84rem;
+}
+
+.expo-image-upload-copy small {
+  color: #70788a;
+  font-size: .72rem;
+  font-weight: 500;
+}
+
+.expo-image-browse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 9px;
+  color: #fff;
+  background: #51436d;
+  font-size: .76rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.expo-image-upload:hover .expo-image-browse {
   background: #382d4d;
+}
+
+.expo-form-dialog .expo-image-preview {
+  grid-column: 1;
+  position: relative;
+  width: 100%;
+  max-height: 240px;
+  border: 1px solid #dedbe7;
+  border-radius: 12px;
+  background: #eef0f5;
+}
+
+.expo-form-dialog .expo-image-preview img {
+  display: block;
+  width: 100%;
+  height: 220px;
+  max-height: 220px;
+  border-radius: 11px;
+  object-fit: cover;
+}
+
+.expo-image-preview-actions {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.expo-image-replace {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 7px !important;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, .55);
+  border-radius: 8px;
+  color: #fff !important;
+  background: rgba(23, 32, 51, .88);
+  cursor: pointer;
+  font-size: .72rem !important;
+  font-weight: 750 !important;
+  backdrop-filter: blur(8px);
+}
+
+.expo-image-replace input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.expo-image-preview-actions .expo-image-remove {
+  grid-column: auto;
+  justify-self: auto;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, .55);
+  border-radius: 8px;
+  color: #fff;
+  background: rgba(163, 59, 69, .92);
+  font-size: .72rem;
+  backdrop-filter: blur(8px);
 }
 
 .expo-form-footer {
@@ -5405,5 +5550,26 @@ html[data-theme="dark"] .expo-form-footer {
 
   .expo-form-footer .btn {
     flex: 1;
+  }
+
+  .expo-form-dialog .expo-image-upload {
+    flex-wrap: wrap;
+  }
+
+  .expo-image-browse {
+    width: 100%;
+  }
+
+  .expo-image-preview-actions {
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    flex-wrap: wrap;
+  }
+
+  .expo-image-replace,
+  .expo-image-preview-actions .expo-image-remove {
+    flex: 1;
+    justify-content: center;
   }
 }
