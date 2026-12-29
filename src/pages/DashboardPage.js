@@ -1683,12 +1683,12 @@ function Discover({notify}) {
   const navigate=useNavigate();
   useEffect(()=>{
     let active=true;
-    expoApi.listUpcoming()
+    expoApi.list()
       .then(response=>{
-        if(!Array.isArray(response.data))throw new Error('Upcoming events could not be loaded.');
+        if(!Array.isArray(response.data))throw new Error('Published events could not be loaded.');
         if(active)setExpos(response.data);
       })
-      .catch(loadError=>{if(active)setError(loadError?.message||'Upcoming events could not be loaded.');})
+      .catch(loadError=>{if(active)setError(loadError?.message||'Published events could not be loaded.');})
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
   },[]);
