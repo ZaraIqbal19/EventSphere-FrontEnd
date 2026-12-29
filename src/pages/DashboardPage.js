@@ -634,12 +634,7 @@ function Expos({ role, notify }) {
             <h3 id="expo-form-title">{editing?'Edit expo':'Create expo'}</h3>
             <p>{editing?'Update the event details, ticket setup, and cover image.':'Build a polished event profile with schedules, ticket tiers, and a cover image.'}</p>
           </div>
-          <div className="expo-dialog-header-actions">
-            <button type="button" className="expo-header-image-button" disabled={saving} onClick={()=>imageInputRef.current?.click()}>
-              <FiUpload /> {form.imageUrl ? 'Replace cover image' : 'Add cover image'}
-            </button>
-            <button type="button" aria-label="Close expo form" disabled={saving} onClick={()=>setEditing(null)}>×</button>
-          </div>
+          <button type="button" aria-label="Close expo form" disabled={saving} onClick={()=>setEditing(null)}>×</button>
         </div>
         <div className="expo-form-content">
           <div className="form-grid">
@@ -668,33 +663,40 @@ function Expos({ role, notify }) {
               <strong>Event cover image</strong>
               <small>Use a clear landscape image for event listings and details.</small>
             </div>
+            <input ref={imageInputRef} id="expo-image-upload" aria-label={form.imageUrl?'Replace cover image':'Add cover image'} type="file" accept="image/png,image/jpeg,image/webp" onChange={selectExpoImage} />
             {form.imageUrl ? (
               <div className="expo-image-preview">
                 <img src={form.imageUrl} alt="Selected expo cover preview" />
                 <div className="expo-image-preview-actions">
                   <label className="expo-image-replace" htmlFor="expo-image-upload">
                     <FiUpload /> Replace image
-                    <input ref={imageInputRef} id="expo-image-upload" aria-label="Replace cover image" type="file" accept="image/png,image/jpeg,image/webp" onChange={selectExpoImage} />
                   </label>
                   {imageFile && <button type="button" className="expo-image-remove" disabled={saving} onClick={removeSelectedImage}>Remove selected image</button>}
                 </div>
               </div>
             ) : (
-              <label className="expo-image-upload" htmlFor="expo-image-upload">
+              <div className="expo-image-empty">
                 <span className="expo-image-upload-icon"><FiUpload /></span>
                 <span className="expo-image-upload-copy">
-                  <strong>Add cover image</strong>
-                  <small>PNG, JPG or WebP · Maximum 5 MB</small>
+                  <strong>No cover image selected</strong>
+                  <small>Use the Add cover image button in the bottom action bar.</small>
                 </span>
-                <span className="expo-image-browse">Browse image</span>
-                <input ref={imageInputRef} id="expo-image-upload" aria-label="Add cover image" type="file" accept="image/png,image/jpeg,image/webp" onChange={selectExpoImage} />
-              </label>
+              </div>
             )}
             {imageError && <p className="expo-image-error" role="alert">{imageError}</p>}
           </div>
           </div>
         </div>
-        <div className="expo-form-footer"><span>Required fields are marked by browser validation.</span><div><button type="button" className="btn btn-light" disabled={saving} onClick={closeExpoDialog}>Cancel</button><button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save expo'}</button></div></div>
+        <div className="expo-form-footer">
+          <span>Required fields are marked by browser validation.</span>
+          <div>
+            <button type="button" className="btn expo-bottom-image-button" disabled={saving} onClick={()=>imageInputRef.current?.click()}>
+              <FiUpload /> {form.imageUrl ? 'Replace cover image' : 'Add cover image'}
+            </button>
+            <button type="button" className="btn btn-light" disabled={saving} onClick={closeExpoDialog}>Cancel</button>
+            <button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save expo'}</button>
+          </div>
+        </div>
       </form>
     </div>}
     <ConfirmDialog open={!!remove} title={isOrganizer(role) ? 'Cancel expo' : 'Delete expo'} message={isOrganizer(role) ? `Cancel "${remove?.title}"? Expos with registrations or applications will be archived instead of permanently deleted.` : `Delete "${remove?.title}"? This action cannot be undone.`} onCancel={()=>setRemove(null)} onConfirm={removeItem}/>
