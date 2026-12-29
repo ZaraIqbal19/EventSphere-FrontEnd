@@ -5120,3 +5120,290 @@ html[data-theme="dark"] .registration-detail-panel dd {
   color: var(--muted);
   font-size: .75rem;
 }
+
+.expo-form-dialog {
+  width: min(780px, 100%);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e1dfeb;
+  border-radius: 20px;
+  background: #fff;
+}
+
+.expo-dialog-header {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 26px 28px 24px;
+  border-bottom: 1px solid #ebe8f1;
+  background:
+    radial-gradient(circle at 92% 10%, rgba(81, 67, 109, .13), transparent 30%),
+    linear-gradient(135deg, #faf9fd, #f1eef7);
+}
+
+.expo-dialog-header > div {
+  max-width: 620px;
+}
+
+.expo-dialog-eyebrow {
+  display: block;
+  margin-bottom: 7px;
+  color: #66558d;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.expo-dialog-header h3 {
+  margin: 0;
+  color: #172033;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.expo-dialog-header p {
+  margin: 8px 0 0;
+  color: #657084;
+  font-size: .84rem;
+  line-height: 1.55;
+}
+
+.expo-dialog-header button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #dedbe7;
+  border-radius: 10px;
+  color: #51436d;
+  background: rgba(255, 255, 255, .75);
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.expo-dialog-header button:hover {
+  border-color: #bfb7ce;
+  background: #fff;
+}
+
+.expo-form-content {
+  padding: 26px 28px 28px;
+  background: #fff;
+}
+
+.expo-form-dialog .form-grid {
+  gap: 18px 20px;
+}
+
+.expo-form-dialog .form-grid label {
+  color: #30394d;
+  font-size: .79rem;
+  font-weight: 750;
+}
+
+.expo-form-dialog .form-grid input,
+.expo-form-dialog .form-grid textarea,
+.expo-form-dialog .form-grid select {
+  min-height: 45px;
+  border: 1px solid #d8dbe5;
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: #172033;
+  background: #fafafe;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+
+.expo-form-dialog .form-grid input:hover,
+.expo-form-dialog .form-grid textarea:hover,
+.expo-form-dialog .form-grid select:hover {
+  border-color: #bfc3d2;
+  background: #fff;
+}
+
+.expo-form-dialog .form-grid input:focus,
+.expo-form-dialog .form-grid textarea:focus,
+.expo-form-dialog .form-grid select:focus {
+  border-color: #66558d;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(81, 67, 109, .11);
+}
+
+.expo-form-dialog .form-grid textarea {
+  min-height: 112px;
+}
+
+.expo-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 6px;
+  padding-top: 20px;
+  border-top: 1px solid #eceaf1;
+}
+
+.expo-section-heading:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.expo-section-heading > span {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 9px;
+  color: #51436d;
+  background: #efecf5;
+}
+
+.expo-section-heading > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.expo-section-heading b {
+  color: #172033;
+  font-size: .83rem;
+}
+
+.expo-section-heading small {
+  color: #70788a;
+  font-size: .72rem;
+}
+
+.expo-form-dialog .expo-image-field {
+  padding: 16px;
+  border: 1px dashed #c9c4d5;
+  border-radius: 12px;
+  background: #faf9fd;
+}
+
+.expo-form-dialog .expo-image-upload {
+  background: #51436d;
+}
+
+.expo-form-dialog .expo-image-upload:hover {
+  background: #382d4d;
+}
+
+.expo-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 28px;
+  border-top: 1px solid #ebe8f1;
+  background: #faf9fd;
+}
+
+.expo-form-footer > span {
+  color: #70788a;
+  font-size: .72rem;
+}
+
+.expo-form-footer > div {
+  display: flex;
+  gap: 9px;
+}
+
+.expo-form-footer .btn {
+  min-width: 94px;
+  border-radius: 9px;
+}
+
+html[data-theme="dark"] .expo-form-dialog,
+html[data-theme="dark"] .expo-form-content {
+  background: #151e32;
+}
+
+html[data-theme="dark"] .expo-dialog-header,
+html[data-theme="dark"] .expo-form-footer {
+  border-color: #303a50;
+  background: #1b2539;
+}
+
+html[data-theme="dark"] .expo-dialog-header h3,
+html[data-theme="dark"] .expo-section-heading b,
+html[data-theme="dark"] .expo-form-dialog .form-grid label {
+  color: #e4e6f0;
+}
+
+html[data-theme="dark"] .expo-dialog-header p,
+html[data-theme="dark"] .expo-section-heading small,
+html[data-theme="dark"] .expo-form-footer > span {
+  color: #9da6ba;
+}
+
+html[data-theme="dark"] .expo-form-dialog .form-grid input,
+html[data-theme="dark"] .expo-form-dialog .form-grid textarea,
+html[data-theme="dark"] .expo-form-dialog .form-grid select {
+  border-color: #39445a;
+  color: #e4e6f0;
+  background: #202a3e;
+}
+
+html[data-theme="dark"] .expo-section-heading,
+html[data-theme="dark"] .expo-form-footer {
+  border-color: #303a50;
+}
+
+@media (max-width: 680px) {
+  .dialog-backdrop {
+    padding: 10px;
+  }
+
+  .expo-form-dialog {
+    max-height: calc(100vh - 20px);
+    border-radius: 16px;
+  }
+
+  .expo-dialog-header {
+    padding: 22px 20px 20px;
+  }
+
+  .expo-dialog-header h3 {
+    font-size: 1.65rem;
+  }
+
+  .expo-dialog-header p {
+    font-size: .78rem;
+  }
+
+  .expo-form-content {
+    padding: 22px 20px 24px;
+  }
+
+  .expo-form-dialog .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .expo-form-dialog .form-grid .full,
+  .expo-section-heading.full {
+    grid-column: 1;
+  }
+
+  .expo-form-footer {
+    align-items: flex-end;
+    padding: 16px 20px;
+  }
+
+  .expo-form-footer > span {
+    display: none;
+  }
+
+  .expo-form-footer > div {
+    width: 100%;
+  }
+
+  .expo-form-footer .btn {
+    flex: 1;
+  }
+}

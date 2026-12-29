@@ -627,16 +627,27 @@ function Expos({ role, notify }) {
     {loading?<LoadingRows/>:<div className="table-panel panel"><div className="table-toolbar"><div className="table-search"><FiSearch/><input aria-label="Search events" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search events" /></div><select aria-label="Filter events by status" value={status} onChange={event=>setStatus(event.target.value)}><option>All statuses</option><option>Published</option><option>Planning</option><option>Completed</option></select></div>
       <div className="table-responsive"><table><thead><tr><th>Event</th><th>Date</th><th>Location</th><th>Status</th><th>Exhibitors</th>{isOrganizer(role)&&<th>Actions</th>}</tr></thead><tbody>{filtered.map(item=><tr key={item.id}><td><div className="expo-table-event">{getEventImageUrl(item) && <img src={getEventImageUrl(item)} alt="" />}<div><b>{item.title}</b><small>{item.theme}</small></div></div></td><td>{item.date}</td><td>{item.location}</td><td><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></td><td>{item.exhibitors}</td>{isOrganizer(role)&&<td><div className="row-actions">{item.status?.toLowerCase() !== 'published' && <button aria-label={`Publish ${item.title}`} onClick={async()=>{try{await expoApi.publishManaged(item.id);await load();notify('Expo published successfully');}catch(error){notify(error?.message||'Expo could not be published.')}}}><FiCheck/></button>}<button aria-label={`Edit ${item.title}`} onClick={()=>open(item)}><FiEdit2/></button><button aria-label={`Delete ${item.title}`} onClick={()=>setRemove(item)}><FiTrash2/></button></div></td>}</tr>)}</tbody></table>{filtered.length===0&&<div className="empty-table">No events match your filters.</div>}</div></div>}
     {editing!==null&&<div className="dialog-backdrop" onMouseDown={e=>!saving&&e.target===e.currentTarget&&closeExpoDialog()}>
-      <form className="form-dialog" noValidate onMouseDown={e=>e.stopPropagation()} onSubmit={save}>
-        <div className="dialog-title"><h3>{editing?'Edit expo':'Create expo'}</h3><button type="button" disabled={saving} onClick={()=>setEditing(null)}>×</button></div>
-        <div className="form-grid">
+      <form className="form-dialog expo-form-dialog" role="dialog" aria-modal="true" aria-labelledby="expo-form-title" noValidate onMouseDown={e=>e.stopPropagation()} onSubmit={save}>
+        <div className="expo-dialog-header">
+          <div>
+            <span className="expo-dialog-eyebrow">Event portfolio</span>
+            <h3 id="expo-form-title">{editing?'Edit expo':'Create expo'}</h3>
+            <p>{editing?'Update the event details, ticket setup, and cover image.':'Build a polished event profile with schedules, ticket tiers, and a cover image.'}</p>
+          </div>
+          <button type="button" aria-label="Close expo form" disabled={saving} onClick={()=>setEditing(null)}>×</button>
+        </div>
+        <div className="expo-form-content">
+          <div className="form-grid">
+          <div className="expo-section-heading full"><span><FiCalendar /></span><div><b>Event details</b><small>Set the identity and publishing status of your expo.</small></div></div>
           <label>Event title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
           <label>Theme<input required value={form.theme} onChange={e=>setForm({...form,theme:e.target.value})}/></label>
+          <div className="expo-section-heading full"><span><FiCalendar /></span><div><b>Schedule & venue</b><small>Add the dates, opening time, and venue information.</small></div></div>
           <label>Start date<input type="date" required min={today} value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></label>
           <label>End date<input type="date" required min={endDateMin||undefined} value={form.endDate} onChange={e=>setForm({...form,endDate:e.target.value})}/></label>
           <label>Start time<input type="time" value={form.startTime||''} onChange={e=>setForm({...form,startTime:e.target.value})}/></label>
           <label>Location<input required value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></label>
           <label>Status<select required value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option value="Planning">Planning</option><option value="Published">Published</option>{editing&&<option value="Completed">Completed</option>}</select></label>
+          <div className="expo-section-heading full"><span><FiDollarSign /></span><div><b>Ticket setup</b><small>Define prices and capacities for each admission tier.</small></div></div>
           <label>General admission price (PKR)<input type="number" min="0" step="0.01" required={!editing} value={form.ticketPrice} onChange={e=>setForm({...form,ticketPrice:e.target.value})}/></label>
           <label>General admission capacity<input type="number" min="1" step="1" required={!editing} value={form.ticketCapacity} onChange={e=>setForm({...form,ticketCapacity:e.target.value})}/></label>
           <label>Standard price (PKR)<input type="number" min="0" step="0.01" required={!editing} value={form.standardTicketPrice} onChange={e=>setForm({...form,standardTicketPrice:e.target.value})}/></label>
@@ -645,6 +656,7 @@ function Expos({ role, notify }) {
           <label>VIP capacity<input type="number" min="1" step="1" required={!editing} value={form.vipTicketCapacity} onChange={e=>setForm({...form,vipTicketCapacity:e.target.value})}/></label>
           <label>Premium price (PKR)<input type="number" min="0" step="0.01" required={!editing} value={form.premiumTicketPrice} onChange={e=>setForm({...form,premiumTicketPrice:e.target.value})}/></label>
           <label>Premium capacity<input type="number" min="1" step="1" required={!editing} value={form.premiumTicketCapacity} onChange={e=>setForm({...form,premiumTicketCapacity:e.target.value})}/></label>
+          <div className="expo-section-heading full"><span><FiActivity /></span><div><b>Story & cover</b><small>Give attendees a clear overview and a memorable first impression.</small></div></div>
           <label className="full">Description<textarea required value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>
           <div className="expo-image-field full">
             <div>
@@ -664,8 +676,9 @@ function Expos({ role, notify }) {
             </label>
             {imageError && <p className="expo-image-error" role="alert">{imageError}</p>}
           </div>
+          </div>
         </div>
-        <div className="dialog-actions"><button type="button" className="btn btn-light" disabled={saving} onClick={closeExpoDialog}>Cancel</button><button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save expo'}</button></div>
+        <div className="expo-form-footer"><span>Required fields are marked by browser validation.</span><div><button type="button" className="btn btn-light" disabled={saving} onClick={closeExpoDialog}>Cancel</button><button className="btn btn-dark" disabled={saving}>{saving?'Saving…':'Save expo'}</button></div></div>
       </form>
     </div>}
     <ConfirmDialog open={!!remove} title={isOrganizer(role) ? 'Cancel expo' : 'Delete expo'} message={isOrganizer(role) ? `Cancel "${remove?.title}"? Expos with registrations or applications will be archived instead of permanently deleted.` : `Delete "${remove?.title}"? This action cannot be undone.`} onCancel={()=>setRemove(null)} onConfirm={removeItem}/>
