@@ -5147,6 +5147,33 @@ html[data-theme="dark"] .registration-detail-panel dd {
   max-width: 620px;
 }
 
+.expo-dialog-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.expo-dialog-header-actions .expo-header-image-button {
+  display: inline-flex;
+  width: auto;
+  height: 38px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 1px solid #51436d;
+  border-radius: 9px;
+  color: #fff;
+  background: #51436d;
+  font-size: .76rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.expo-dialog-header-actions .expo-header-image-button:hover {
+  border-color: #382d4d;
+  background: #382d4d;
+}
+
 .expo-dialog-eyebrow {
   display: block;
   margin-bottom: 7px;
@@ -5516,6 +5543,17 @@ html[data-theme="dark"] .expo-form-footer {
 
   .expo-dialog-header h3 {
     font-size: 1.65rem;
+  }
+
+  .expo-dialog-header-actions {
+    align-items: flex-end;
+    flex-direction: column-reverse;
+  }
+
+  .expo-dialog-header-actions .expo-header-image-button {
+    height: 36px;
+    padding: 0 10px;
+    font-size: .7rem;
   }
 
   .expo-dialog-header p {

@@ -634,7 +634,12 @@ function Expos({ role, notify }) {
             <h3 id="expo-form-title">{editing?'Edit expo':'Create expo'}</h3>
             <p>{editing?'Update the event details, ticket setup, and cover image.':'Build a polished event profile with schedules, ticket tiers, and a cover image.'}</p>
           </div>
-          <button type="button" aria-label="Close expo form" disabled={saving} onClick={()=>setEditing(null)}>×</button>
+          <div className="expo-dialog-header-actions">
+            <button type="button" className="expo-header-image-button" disabled={saving} onClick={()=>imageInputRef.current?.click()}>
+              <FiUpload /> {form.imageUrl ? 'Replace cover image' : 'Add cover image'}
+            </button>
+            <button type="button" aria-label="Close expo form" disabled={saving} onClick={()=>setEditing(null)}>×</button>
+          </div>
         </div>
         <div className="expo-form-content">
           <div className="form-grid">
